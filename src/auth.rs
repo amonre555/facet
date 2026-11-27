@@ -1,0 +1,290 @@
+//! Connexion avec un compte Microsoft.
+//!
+//! La chaîne complète :
+//!   1. Microsoft (code d'appareil)  -> jeton Microsoft + refresh token
+//!   2. Xbox Live                    -> jeton XBL + « user hash » (uhs)
+//!   3. XSTS                         -> jeton XSTS pour les services Minecraft
+//!   4. Minecraft services           -> jeton Minecraft (valable ~24 h)
+//!   5. Profil Minecraft             -> pseudo + UUID (prouve que le compte possède le jeu)
+//!
+//! On garde le refresh token sur disque : l'utilisateur ne se reconnecte pas à chaque lancement.
+
+use anyhow::{Context, Result, bail};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::path::Path;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+const MS_DEVICE_CODE: &str = "https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode";
+const MS_TOKEN: &str = "https://login.microsoftonline.com/consumers/oauth2/v2.0/token";
+const XBL_AUTH: &str = "https://user.auth.xboxlive.com/user/authenticate";
+const XSTS_AUTH: &str = "https://xsts.auth.xboxlive.com/xsts/authorize";
+const MC_LOGIN: &str = "https://api.minecraftservices.com/authentication/login_with_xbox";
+const MC_PROFILE: &str = "https://api.minecraftservices.com/minecraft/profile";
+const SCOPE: &str = "XboxLive.signin offline_access";
+
+/// Ce dont le jeu a besoin pour démarrer.
+pub struct Account {
+    pub name: String,
+    pub uuid: String,
+    pub access_token: String,
+    pub xuid: String,
+    pub user_type: &'static str,
+}
+
+impl Account {
+    /// Compte local de test : pas de serveurs en ligne.
+    pub fn offline(name: &str) -> Self {
+        let h = crate::download::sha1_hex(format!("OfflinePlayer:{name}").as_bytes());
+        Account {
+            name: name.into(),
+            uuid: format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32]),
+            access_token: "0".into(),
+            xuid: "0".into(),
+            user_type: "legacy",
+        }
+    }
+}
+
+/// Ce qu'on enregistre dans data/account.json.
+#[derive(Serialize, Deserialize)]
+struct Saved {
+    refresh_token: String,
+    name: String,
+    uuid: String,
+    xuid: String,
+    mc_token: String,
+    mc_expires_at: u64,
+}
+
+impl From<&Saved> for Account {
+    fn from(s: &Saved) -> Self {
+        Account {
+            name: s.name.clone(),
+            uuid: s.uuid.clone(),
+            access_token: s.mc_token.clone(),
+            xuid: s.xuid.clone(),
+            user_type: "msa",
+        }
+    }
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs()
+}
+
+// ---------- Étape 1 : Microsoft ----------
+
+#[derive(Deserialize)]
+struct DeviceCode {
+    device_code: String,
+    user_code: String,
+    verification_uri: String,
+    expires_in: u64,
+    interval: u64,
+}
+
+#[derive(Deserialize)]
+struct MsToken {
+    access_token: String,
+    refresh_token: String,
+}
+
+/// Connexion interactive : l'utilisateur va sur microsoft.com/link et tape un code.
+async fn ms_device_login(client: &reqwest::Client, client_id: &str) -> Result<MsToken> {
+    let dc: DeviceCode = client
+        .post(MS_DEVICE_CODE)
+        .form(&[("client_id", client_id), ("scope", SCOPE)])
+        .send()
+        .await?
+        .error_for_status()
+        .context("Microsoft a refusé la demande (client ID correct ? « public client flows » activé ?)")?
+        .json()
+        .await?;
+
+    crate::report::device_code(&dc.verification_uri, &dc.user_code);
+    let _ = open_browser(&dc.verification_uri);
+
+    let deadline = now() + dc.expires_in;
+    let mut interval = dc.interval.max(1);
+    while now() < deadline {
+        tokio::time::sleep(Duration::from_secs(interval)).await;
+        let resp: Value = client
+            .post(MS_TOKEN)
+            .form(&[
+                ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
+                ("client_id", client_id),
+                ("device_code", &dc.device_code),
+            ])
+            .send()
+            .await?
+            .json()
+            .await?;
+        match resp["error"].as_str() {
+            None => return Ok(serde_json::from_value(resp)?),
+            Some("authorization_pending") => {}
+            Some("slow_down") => interval += 5,
+            Some("authorization_declined") => bail!("connexion refusée"),
+            Some("expired_token") => bail!("le code a expiré, relance `login`"),
+            Some(e) => bail!("erreur Microsoft : {e} ({})", resp["error_description"]),
+        }
+    }
+    bail!("le code a expiré, relance `login`")
+}
+
+async fn ms_refresh(client: &reqwest::Client, client_id: &str, refresh_token: &str) -> Result<MsToken> {
+    client
+        .post(MS_TOKEN)
+        .form(&[
+            ("grant_type", "refresh_token"),
+            ("client_id", client_id),
+            ("refresh_token", refresh_token),
+            ("scope", SCOPE),
+        ])
+        .send()
+        .await?
+        .error_for_status()
+        .context("session expirée, relance `login`")?
+        .json()
+        .await
+        .map_err(Into::into)
+}
+
+// ---------- Étapes 2 à 5 : Xbox Live -> XSTS -> Minecraft ----------
+
+async fn minecraft_from_ms(client: &reqwest::Client, ms: MsToken) -> Result<Saved> {
+    // Xbox Live
+    let xbl: Value = client
+        .post(XBL_AUTH)
+        .json(&json!({
+            "Properties": {
+                "AuthMethod": "RPS",
+                "SiteName": "user.auth.xboxlive.com",
+                "RpsTicket": format!("d={}", ms.access_token),
+            },
+            "RelyingParty": "http://auth.xboxlive.com",
+            "TokenType": "JWT",
+        }))
+        .send()
+        .await?
+        .error_for_status()
+        .context("Xbox Live a refusé la connexion")?
+        .json()
+        .await?;
+    let xbl_token = xbl["Token"].as_str().context("réponse Xbox Live invalide")?;
+    let uhs = xbl["DisplayClaims"]["xui"][0]["uhs"].as_str().context("uhs manquant")?;
+
+    // XSTS
+    let resp = client
+        .post(XSTS_AUTH)
+        .json(&json!({
+            "Properties": { "SandboxId": "RETAIL", "UserTokens": [xbl_token] },
+            "RelyingParty": "rp://api.minecraftservices.com/",
+            "TokenType": "JWT",
+        }))
+        .send()
+        .await?;
+    let status = resp.status();
+    let xsts: Value = resp.json().await?;
+    if !status.is_success() {
+        let msg = match xsts["XErr"].as_u64() {
+            Some(2148916233) => "ce compte Microsoft n'a pas de profil Xbox (crée-en un sur xbox.com)",
+            Some(2148916235) => "Xbox Live n'est pas disponible dans ton pays",
+            Some(2148916236 | 2148916237) => "vérification d'âge requise sur xbox.com",
+            Some(2148916238) => "compte enfant : un adulte doit l'ajouter à une famille Microsoft",
+            _ => "XSTS a refusé la connexion",
+        };
+        bail!("{msg} ({xsts})");
+    }
+    let xsts_token = xsts["Token"].as_str().context("réponse XSTS invalide")?;
+    let xuid = xsts["DisplayClaims"]["xui"][0]["xid"].as_str().unwrap_or("0").to_string();
+
+    // Minecraft
+    let resp = client
+        .post(MC_LOGIN)
+        .json(&json!({ "identityToken": format!("XBL3.0 x={uhs};{xsts_token}") }))
+        .send()
+        .await?;
+    if resp.status() == reqwest::StatusCode::FORBIDDEN {
+        bail!(
+            "Minecraft refuse ton application Azure (403). Mojang doit d'abord l'approuver : \
+             voir le guide, section « Demander l'accès à Mojang »."
+        );
+    }
+    let mc: Value = resp.error_for_status()?.json().await?;
+    let mc_token = mc["access_token"].as_str().context("jeton Minecraft manquant")?.to_string();
+    let expires_in = mc["expires_in"].as_u64().unwrap_or(86400);
+
+    // Profil (404 = le compte ne possède pas Minecraft Java)
+    let resp = client.get(MC_PROFILE).bearer_auth(&mc_token).send().await?;
+    if resp.status() == reqwest::StatusCode::NOT_FOUND {
+        bail!("ce compte ne possède pas Minecraft: Java Edition");
+    }
+    let profile: Value = resp.error_for_status()?.json().await?;
+
+    Ok(Saved {
+        refresh_token: ms.refresh_token,
+        name: profile["name"].as_str().context("pseudo manquant")?.into(),
+        uuid: profile["id"].as_str().context("UUID manquant")?.into(),
+        xuid,
+        mc_token,
+        mc_expires_at: now() + expires_in,
+    })
+}
+
+// ---------- Stockage ----------
+
+fn save(path: &Path, saved: &Saved) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(path, serde_json::to_vec_pretty(saved)?)?;
+    // Le refresh token permet de jouer avec ton compte : lisible par toi seul.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+    }
+    Ok(())
+}
+
+// ---------- API publique ----------
+
+pub async fn login(client: &reqwest::Client, client_id: &str, path: &Path) -> Result<Account> {
+    let ms = ms_device_login(client, client_id).await?;
+    crate::report::log("Connecté à Microsoft, connexion à Minecraft…");
+    let saved = minecraft_from_ms(client, ms).await?;
+    save(path, &saved)?;
+    Ok((&saved).into())
+}
+
+/// Pseudo du compte enregistré, sans appel réseau.
+pub fn saved_name(path: &Path) -> Option<String> {
+    let saved: Saved = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    Some(saved.name)
+}
+
+/// Compte enregistré, rafraîchi si le jeton Minecraft a expiré. `None` si jamais connecté.
+pub async fn current(client: &reqwest::Client, client_id: &str, path: &Path) -> Result<Option<Account>> {
+    let Ok(bytes) = std::fs::read(path) else { return Ok(None) };
+    let saved: Saved = serde_json::from_slice(&bytes).context("account.json illisible, relance `login`")?;
+    if saved.mc_expires_at > now() + 300 {
+        return Ok(Some((&saved).into()));
+    }
+    crate::report::log("Rafraîchissement de la session…");
+    let ms = ms_refresh(client, client_id, &saved.refresh_token).await?;
+    let fresh = minecraft_from_ms(client, ms).await?;
+    save(path, &fresh)?;
+    Ok(Some((&fresh).into()))
+}
+
+fn open_browser(url: &str) -> std::io::Result<std::process::Child> {
+    let cmd = if cfg!(target_os = "macos") {
+        "open"
+    } else if cfg!(windows) {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(cmd).arg(url).spawn()
+}

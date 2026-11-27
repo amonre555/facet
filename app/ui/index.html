@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pioche</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- ========== Barre du haut ========== -->
+  <header class="topbar">
+    <div class="brand">
+      <img src="assets/pickaxe.png" alt="" class="brand-icon">
+      <span class="px" data-px="PIOCHE" data-scale="3"></span>
+    </div>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab" role="tab" data-page="play"><span class="px" data-px="JOUER" data-scale="2"></span></button>
+      <button class="tab" role="tab" data-page="mods"><span class="px" data-px="MODS" data-scale="2"></span></button>
+      <button class="tab" role="tab" data-page="settings"><span class="px" data-px="RÉGLAGES" data-scale="2"></span></button>
+    </nav>
+
+    <button class="account-chip" id="account-chip" title="Compte">
+      <img id="chip-avatar" alt="">
+      <span>
+        <strong id="chip-name">Joueur</strong>
+        <small id="chip-kind">Hors-ligne</small>
+      </span>
+    </button>
+  </header>
+
+  <!-- ========== Page JOUER ========== -->
+  <main class="page" id="page-play">
+    <section class="hero">
+      <canvas id="scene"></canvas>
+      <div class="hero-shade"></div>
+      <div class="hero-content">
+        <p class="greeting" id="greeting">Salut</p>
+        <h1 class="px" id="hero-version" data-scale="9"></h1>
+        <div class="badges">
+          <span class="badge" id="hero-loader">Vanilla</span>
+          <span class="badge" id="hero-mods" hidden></span>
+          <span class="badge ghost" id="hero-ram"></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="cards">
+      <article class="card">
+        <h2 class="card-title px" data-px="VERSION" data-scale="2"></h2>
+        <select id="version" aria-label="Version du jeu"></select>
+        <label class="check"><input type="checkbox" id="snapshots"> Afficher les snapshots</label>
+      </article>
+
+      <article class="card">
+        <h2 class="card-title px" data-px="MODE" data-scale="2"></h2>
+        <div class="loader-tiles" role="radiogroup" aria-label="Mode de jeu">
+          <button class="loader-tile" data-loader="vanilla" role="radio">
+            <span class="tile-icon vanilla"></span>
+            <strong>Vanilla</strong>
+            <small>Le jeu d'origine</small>
+          </button>
+          <button class="loader-tile" data-loader="fabric" role="radio">
+            <span class="tile-icon fabric"></span>
+            <strong>Fabric</strong>
+            <small>Avec tes mods</small>
+          </button>
+        </div>
+      </article>
+
+      <article class="card">
+        <h2 class="card-title px" data-px="MODS" data-scale="2"></h2>
+        <div class="mod-strip" id="mod-strip"></div>
+        <button class="btn btn-stone small" data-goto="mods">Gérer les mods</button>
+      </article>
+    </section>
+  </main>
+
+  <!-- ========== Page MODS ========== -->
+  <main class="page" id="page-mods" hidden>
+    <div class="mods-toolbar">
+      <div class="search">
+        <span class="search-icon" aria-hidden="true"></span>
+        <input id="mod-search" type="search" placeholder="Rechercher un mod (ex : shaders, minimap, sodium…)" spellcheck="false" autocomplete="off">
+      </div>
+      <select id="mod-sort" aria-label="Trier par">
+        <option value="relevance">Pertinence</option>
+        <option value="downloads">Plus téléchargés</option>
+        <option value="follows">Plus suivis</option>
+        <option value="updated">Mis à jour récemment</option>
+        <option value="newest">Nouveautés</option>
+      </select>
+      <div class="segmented" role="tablist">
+        <button data-view="discover" role="tab">Découvrir</button>
+        <button data-view="installed" role="tab">Installés <span id="installed-count"></span></button>
+      </div>
+    </div>
+
+    <div class="banner" id="vanilla-banner" hidden>
+      <span>Les mods ne fonctionnent qu'en mode <strong>Fabric</strong>. Tu es en mode Vanilla.</span>
+      <button class="btn btn-green small" id="switch-fabric">Passer en Fabric</button>
+    </div>
+
+    <div class="categories" id="categories"></div>
+
+    <p class="results-info" id="results-info"></p>
+    <div class="mod-grid" id="mod-grid"></div>
+    <div class="more"><button class="btn btn-stone" id="load-more" hidden>Voir plus</button></div>
+  </main>
+
+  <!-- ========== Page RÉGLAGES ========== -->
+  <main class="page" id="page-settings" hidden>
+    <div class="settings-grid">
+      <article class="card">
+        <h2 class="card-title px" data-px="COMPTE" data-scale="2"></h2>
+        <div class="account-row">
+          <img id="settings-avatar" class="big-avatar" alt="">
+          <div id="account-offline" class="grow">
+            <label for="pseudo">Pseudo hors-ligne</label>
+            <input id="pseudo" maxlength="16" spellcheck="false" autocomplete="off">
+            <p class="hint">Mode test : solo uniquement, pas de serveurs en ligne.</p>
+          </div>
+          <div id="account-ms" class="grow" hidden>
+            <strong id="ms-name"></strong>
+            <p class="hint">Compte Microsoft connecté</p>
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn btn-stone small" id="login">Se connecter avec Microsoft</button>
+          <button class="btn btn-stone small" id="logout" hidden>Se déconnecter</button>
+        </div>
+      </article>
+
+      <article class="card">
+        <h2 class="card-title px" data-px="MÉMOIRE" data-scale="2"></h2>
+        <div class="ram-value"><span class="px" id="ram-px" data-scale="4"></span></div>
+        <input type="range" id="ram" min="1024" step="512" aria-label="Mémoire allouée">
+        <div class="row presets" id="ram-presets"></div>
+        <p class="hint">4 Go suffisent pour la plupart des parties, 6 à 8 Go pour beaucoup de mods ou de shaders.</p>
+      </article>
+
+      <article class="card">
+        <h2 class="card-title px" data-px="DOSSIERS" data-scale="2"></h2>
+        <p class="hint">Mondes, captures d'écran, mods et réglages du jeu.</p>
+        <div class="row">
+          <button class="btn btn-stone small" id="open-instance">Dossier de cette version</button>
+          <button class="btn btn-stone small" id="open-data">Toutes les données</button>
+        </div>
+      </article>
+
+      <article class="card about">
+        <img src="assets/pickaxe.png" alt="" class="about-icon">
+        <div>
+          <span class="px" data-px="PIOCHE" data-scale="3"></span>
+          <p class="hint">Version 0.1 · fait maison en Rust et Tauri.</p>
+          <p class="hint">Pioche n'est pas un produit officiel Minecraft et n'est ni approuvé ni associé à Mojang ou Microsoft.</p>
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <!-- ========== Barre JOUER (toujours visible) ========== -->
+  <footer class="playbar">
+    <div class="playbar-info">
+      <img id="bar-avatar" alt="">
+      <div>
+        <strong id="bar-title">—</strong>
+        <small id="bar-sub"></small>
+      </div>
+    </div>
+    <div class="status">
+      <div class="status-line">
+        <span id="status">Prêt à jouer</span>
+        <button class="link" id="toggle-log">Journal</button>
+      </div>
+      <div class="xp" id="xp" aria-hidden="true"></div>
+    </div>
+    <button class="btn btn-play" id="play"><span class="px" id="play-label" data-scale="4"></span></button>
+  </footer>
+
+  <pre class="log" id="log" hidden></pre>
+  <div class="toast" id="toast" hidden></div>
+
+  <div class="modal" id="login-modal" hidden>
+    <div class="dialog">
+      <span class="px" data-px="CONNEXION" data-scale="3"></span>
+      <p>Une page s'est ouverte dans ton navigateur. Entre ce code :</p>
+      <div class="code" id="login-code">…</div>
+      <p class="hint" id="login-url"></p>
+      <p class="error" id="login-error" hidden></p>
+      <button class="btn btn-stone small" id="login-close">Fermer</button>
+    </div>
+  </div>
+
+  <script src="pixel.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>

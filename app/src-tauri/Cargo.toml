@@ -1,0 +1,13 @@
+[package]
+name = "pioche"
+version = "0.1.0"
+edition = "2024"
+
+[build-dependencies]
+tauri-build = "2.7.6"
+
+[dependencies]
+anyhow = "1.0.105"
+launcher = { path = "../.." }
+serde_json = "1.0.154"
+tauri = "2.12.7"

@@ -1,0 +1,5 @@
+/target
+/data
+/app/src-tauri/gen
+/client_id.txt
+.DS_Store
