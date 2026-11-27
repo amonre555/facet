@@ -31,7 +31,8 @@ cd facet
 cargo run -p facet
 ```
 
-Pour la connexion Microsoft, crée ton propre `client_id.txt` (voir [docs/AZURE.md](docs/AZURE.md)).
+La connexion Microsoft fonctionne directement : l'ID de l'application Azure de Facet est inclus dans le code.
+Tu fais ton propre fork ? Merci d'utiliser ta propre application Azure (voir [docs/AZURE.md](docs/AZURE.md)).
 
 ## Ligne de commande
 

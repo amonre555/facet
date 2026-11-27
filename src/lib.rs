@@ -18,16 +18,29 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-/// L'ID de ton application Azure : variable MS_CLIENT_ID ou fichier client_id.txt.
-/// Ce n'est pas un secret (il est visible dans tout launcher distribué).
+/// ID de l'application Azure officielle de Facet, validée pour l'API Minecraft.
+/// Ce n'est pas un secret : il identifie l'application auprès de Microsoft, rien de plus.
+///
+/// Tu fais un fork ou ta propre version de Facet ? Crée ta propre application Azure
+/// (voir docs/AZURE.md) et utilise son ID via `MS_CLIENT_ID` ou `client_id.txt`,
+/// pour ne pas utiliser celle de Facet.
+pub const DEFAULT_CLIENT_ID: &str = "d8afb5cc-24c2-40e4-81da-59284de570fe";
+
+/// L'ID utilisé pour la connexion : variable MS_CLIENT_ID, sinon fichier client_id.txt
+/// (à la racine du projet), sinon l'ID officiel de Facet.
 fn client_id() -> Result<String> {
     if let Ok(id) = std::env::var("MS_CLIENT_ID") {
-        return Ok(id);
+        if !id.trim().is_empty() {
+            return Ok(id.trim().to_string());
+        }
     }
     let file = data_dir().parent().unwrap_or(Path::new(".")).join("client_id.txt");
-    let id = std::fs::read_to_string(file)
-        .context("client ID manquant : mets-le dans client_id.txt (voir docs/AZURE.md)")?;
-    Ok(id.trim().to_string())
+    if let Ok(id) = std::fs::read_to_string(file) {
+        if !id.trim().is_empty() {
+            return Ok(id.trim().to_string());
+        }
+    }
+    Ok(DEFAULT_CLIENT_ID.to_string())
 }
 
 fn account_path() -> PathBuf {

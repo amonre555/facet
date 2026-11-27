@@ -1,5 +1,11 @@
 # Se connecter avec un compte Microsoft dans Facet
 
+> **Tu utilises simplement Facet ?** Tu n'as rien à faire : l'application Azure de Facet est déjà
+> incluse. Va dans **Réglages → Se connecter avec Microsoft**.
+>
+> Ce guide sert à **créer ta propre application Azure**, si tu fais un fork ou ta propre version
+> de Facet. Merci de ne pas réutiliser l'ID officiel de Facet dans un autre projet.
+
 Tout est gratuit. Il y a 4 étapes : 3 rapides chez Microsoft, puis une attente chez Mojang.
 Les menus d'Azure changent parfois de nom ou de place : fie-toi au sens plutôt qu'au mot exact.
 
@@ -34,7 +40,9 @@ Si tu as déjà un compte Azure, passe directement à l'étape 2.
 2. Ouvre **Vue d'ensemble** et note :
    - l'**ID d'application (client)**, par exemple `a1b2c3d4-…`
    - l'**ID de l'annuaire (locataire)**, qui sert pour le formulaire de Mojang
-3. Crée le fichier `client_id.txt` à la racine du projet (à côté du `README.md`), avec **uniquement** l'ID d'application dedans :
+3. Donne ton ID à Facet, au choix :
+   - remplace `DEFAULT_CLIENT_ID` dans `src/lib.rs` (pour ton fork) ;
+   - ou crée le fichier `client_id.txt` à la racine du projet (à côté du `README.md`), avec **uniquement** l'ID dedans :
 
 ```bash
 echo "colle-ton-id-ici" > client_id.txt
@@ -68,7 +76,6 @@ En ligne de commande, c'est `cargo run --release -- login` puis `cargo run --rel
 
 | Message dans Facet | Cause | Solution |
 |---|---|---|
-| client ID manquant | `client_id.txt` absent ou mal placé | Le mettre à la racine du projet, à côté de `README.md` |
 | Microsoft a refusé la demande (400) | Flux publics non autorisés, ID faux, ou application réservée aux comptes professionnels | Revoir l'étape 3 et le type de comptes de l'étape 2 |
 | Minecraft refuse ton application Azure (403) | Mojang n'a pas encore validé l'application | Attendre la réponse au formulaire de l'étape 4 |
 | pas de profil Xbox | Le compte n'a jamais été utilisé sur Xbox | Se connecter une fois sur https://www.xbox.com pour créer le profil |
