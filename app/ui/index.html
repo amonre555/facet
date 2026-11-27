@@ -3,192 +3,237 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pioche</title>
+  <title>Facet</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- Icônes SVG réutilisées partout (trait simple, style « outline ») -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 10v9.5h5v-6h3v6h5V10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M9 4.5a2 2 0 1 1 4 0V6h4.5v4.5H19a2 2 0 1 1 0 4h-1.5V19H13v-1.5a2 2 0 1 0-4 0V19H4.5v-4.5H6a2 2 0 1 0 0-4H4.5V6H9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.8v2.4M12 18.8v2.4M21.2 12h-2.4M5.2 12H2.8M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7M18.5 18.5l-1.7-1.7M7.2 7.2 5.5 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 6.5h6l2 2h9v10h-17z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m7 9.5 3 2.5-3 2.5M12.5 15h4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m15 15 5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M6.5 7l1 12.5h9l1-12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15.5 8.5V5.5a1 1 0 0 0-1-1h-9a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5.5 12.5 4 4 9-9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </svg>
+
   <!-- ========== Barre du haut ========== -->
   <header class="topbar">
     <div class="brand">
-      <img src="assets/pickaxe.png" alt="" class="brand-icon">
-      <span class="px" data-px="PIOCHE" data-scale="3"></span>
+      <img src="assets/mark.svg" alt="" class="brand-icon">
+      <strong>Facet</strong>
+      <span class="version">0.1</span>
+      <span class="online-dot" title="Connecté à Internet"></span>
     </div>
 
-    <nav class="tabs" role="tablist">
-      <button class="tab" role="tab" data-page="play"><span class="px" data-px="JOUER" data-scale="2"></span></button>
-      <button class="tab" role="tab" data-page="mods"><span class="px" data-px="MODS" data-scale="2"></span></button>
-      <button class="tab" role="tab" data-page="settings"><span class="px" data-px="RÉGLAGES" data-scale="2"></span></button>
-    </nav>
+    <div class="instance-pill">
+      <img id="pill-icon" alt="">
+      <span id="pill-name">Mon instance</span>
+      <span class="pill-sep"></span>
+      <button class="icon-btn" id="pill-play" title="Jouer"><svg><use href="#i-play"/></svg></button>
+      <button class="icon-btn" data-goto="settings" title="Réglages"><svg><use href="#i-gear"/></svg></button>
+    </div>
 
-    <button class="account-chip" id="account-chip" title="Compte">
-      <img id="chip-avatar" alt="">
-      <span>
-        <strong id="chip-name">Joueur</strong>
-        <small id="chip-kind">Hors-ligne</small>
-      </span>
-    </button>
+    <div class="top-right">
+      <button class="search-btn" id="quick-search" title="Rechercher un mod">
+        <svg><use href="#i-search"/></svg>
+        <kbd id="search-kbd">⌘ K</kbd>
+      </button>
+      <div class="account">
+        <button class="account-chip" id="account-chip">
+          <img id="chip-avatar" alt="">
+          <span id="chip-name">Joueur</span>
+          <svg class="chev"><use href="#i-chevron"/></svg>
+        </button>
+        <div class="menu" id="account-menu" hidden>
+          <div class="menu-head">
+            <strong id="menu-name"></strong>
+            <small id="menu-kind"></small>
+          </div>
+          <button id="menu-login">Se connecter avec Microsoft</button>
+          <button id="menu-logout" hidden>Se déconnecter</button>
+          <button data-goto="settings">Réglages du compte</button>
+        </div>
+      </div>
+    </div>
   </header>
 
-  <!-- ========== Page JOUER ========== -->
-  <main class="page" id="page-play">
-    <section class="hero">
-      <canvas id="scene"></canvas>
-      <div class="hero-shade"></div>
-      <div class="hero-content">
-        <p class="greeting" id="greeting">Salut</p>
-        <h1 class="px" id="hero-version" data-scale="9"></h1>
-        <div class="badges">
-          <span class="badge" id="hero-loader">Vanilla</span>
-          <span class="badge" id="hero-mods" hidden></span>
-          <span class="badge ghost" id="hero-ram"></span>
+  <!-- ========== Barre latérale ========== -->
+  <nav class="sidebar" aria-label="Navigation">
+    <button class="side-avatar" data-goto="settings" title="Compte"><img id="side-avatar" alt=""></button>
+    <button class="nav" data-page="home" title="Accueil"><svg><use href="#i-play"/></svg></button>
+    <button class="nav" data-page="mods" title="Mods"><svg><use href="#i-puzzle"/></svg></button>
+    <button class="nav" data-page="settings" title="Réglages"><svg><use href="#i-gear"/></svg></button>
+    <div class="grow"></div>
+    <button class="nav" id="side-folder" title="Ouvrir le dossier du jeu"><svg><use href="#i-folder"/></svg></button>
+  </nav>
+
+  <!-- ========== Contenu ========== -->
+  <main class="main">
+    <div class="pages">
+      <!-- Accueil -->
+      <section class="page" id="page-home">
+        <div class="section-head">
+          <h2>Instances récentes</h2>
+          <span class="muted small">Les instances multiples arrivent à la prochaine étape</span>
         </div>
-      </div>
-    </section>
+        <div class="instance-grid" id="instance-grid"></div>
 
-    <section class="cards">
-      <article class="card">
-        <h2 class="card-title px" data-px="VERSION" data-scale="2"></h2>
-        <select id="version" aria-label="Version du jeu"></select>
-        <label class="check"><input type="checkbox" id="snapshots"> Afficher les snapshots</label>
-      </article>
-
-      <article class="card">
-        <h2 class="card-title px" data-px="MODE" data-scale="2"></h2>
-        <div class="loader-tiles" role="radiogroup" aria-label="Mode de jeu">
-          <button class="loader-tile" data-loader="vanilla" role="radio">
-            <span class="tile-icon vanilla"></span>
-            <strong>Vanilla</strong>
-            <small>Le jeu d'origine</small>
-          </button>
-          <button class="loader-tile" data-loader="fabric" role="radio">
-            <span class="tile-icon fabric"></span>
-            <strong>Fabric</strong>
-            <small>Avec tes mods</small>
-          </button>
+        <div class="section-head">
+          <h2>Mods populaires pour <span id="popular-version"></span></h2>
+          <button class="link" data-goto="mods">Tout voir</button>
         </div>
-      </article>
+        <div class="popular" id="popular"></div>
+      </section>
 
-      <article class="card">
-        <h2 class="card-title px" data-px="MODS" data-scale="2"></h2>
-        <div class="mod-strip" id="mod-strip"></div>
-        <button class="btn btn-stone small" data-goto="mods">Gérer les mods</button>
-      </article>
-    </section>
-  </main>
-
-  <!-- ========== Page MODS ========== -->
-  <main class="page" id="page-mods" hidden>
-    <div class="mods-toolbar">
-      <div class="search">
-        <span class="search-icon" aria-hidden="true"></span>
-        <input id="mod-search" type="search" placeholder="Rechercher un mod (ex : shaders, minimap, sodium…)" spellcheck="false" autocomplete="off">
-      </div>
-      <select id="mod-sort" aria-label="Trier par">
-        <option value="relevance">Pertinence</option>
-        <option value="downloads">Plus téléchargés</option>
-        <option value="follows">Plus suivis</option>
-        <option value="updated">Mis à jour récemment</option>
-        <option value="newest">Nouveautés</option>
-      </select>
-      <div class="segmented" role="tablist">
-        <button data-view="discover" role="tab">Découvrir</button>
-        <button data-view="installed" role="tab">Installés <span id="installed-count"></span></button>
-      </div>
-    </div>
-
-    <div class="banner" id="vanilla-banner" hidden>
-      <span>Les mods ne fonctionnent qu'en mode <strong>Fabric</strong>. Tu es en mode Vanilla.</span>
-      <button class="btn btn-green small" id="switch-fabric">Passer en Fabric</button>
-    </div>
-
-    <div class="categories" id="categories"></div>
-
-    <p class="results-info" id="results-info"></p>
-    <div class="mod-grid" id="mod-grid"></div>
-    <div class="more"><button class="btn btn-stone" id="load-more" hidden>Voir plus</button></div>
-  </main>
-
-  <!-- ========== Page RÉGLAGES ========== -->
-  <main class="page" id="page-settings" hidden>
-    <div class="settings-grid">
-      <article class="card">
-        <h2 class="card-title px" data-px="COMPTE" data-scale="2"></h2>
-        <div class="account-row">
-          <img id="settings-avatar" class="big-avatar" alt="">
-          <div id="account-offline" class="grow">
-            <label for="pseudo">Pseudo hors-ligne</label>
-            <input id="pseudo" maxlength="16" spellcheck="false" autocomplete="off">
-            <p class="hint">Mode test : solo uniquement, pas de serveurs en ligne.</p>
+      <!-- Mods -->
+      <section class="page" id="page-mods" hidden>
+        <div class="mods-toolbar">
+          <div class="search">
+            <svg><use href="#i-search"/></svg>
+            <input id="mod-search" type="search" placeholder="Rechercher un mod sur Modrinth…" spellcheck="false" autocomplete="off">
           </div>
-          <div id="account-ms" class="grow" hidden>
-            <strong id="ms-name"></strong>
-            <p class="hint">Compte Microsoft connecté</p>
+          <select id="mod-sort" aria-label="Trier par">
+            <option value="relevance">Pertinence</option>
+            <option value="downloads">Plus téléchargés</option>
+            <option value="follows">Plus suivis</option>
+            <option value="updated">Mis à jour</option>
+            <option value="newest">Nouveautés</option>
+          </select>
+          <div class="segmented" role="tablist">
+            <button data-view="discover" role="tab">Découvrir</button>
+            <button data-view="installed" role="tab">Installés <span class="count" id="installed-count"></span></button>
           </div>
         </div>
-        <div class="row">
-          <button class="btn btn-stone small" id="login">Se connecter avec Microsoft</button>
-          <button class="btn btn-stone small" id="logout" hidden>Se déconnecter</button>
+        <div class="banner" id="vanilla-banner" hidden>
+          <span>Les mods ne fonctionnent qu'avec <strong>Fabric</strong>. Cette instance est en Vanilla.</span>
+          <button class="btn btn-light small" id="switch-fabric">Passer en Fabric</button>
         </div>
-      </article>
+        <div class="chips" id="categories"></div>
+        <p class="muted small" id="results-info"></p>
+        <div class="mod-list" id="mod-grid"></div>
+        <div class="more"><button class="btn" id="load-more" hidden>Voir plus</button></div>
+      </section>
 
-      <article class="card">
-        <h2 class="card-title px" data-px="MÉMOIRE" data-scale="2"></h2>
-        <div class="ram-value"><span class="px" id="ram-px" data-scale="4"></span></div>
-        <input type="range" id="ram" min="1024" step="512" aria-label="Mémoire allouée">
-        <div class="row presets" id="ram-presets"></div>
-        <p class="hint">4 Go suffisent pour la plupart des parties, 6 à 8 Go pour beaucoup de mods ou de shaders.</p>
-      </article>
+      <!-- Réglages -->
+      <section class="page" id="page-settings" hidden>
+        <div class="settings">
+          <div class="panel">
+            <h3>Compte</h3>
+            <div class="account-row">
+              <img id="settings-avatar" class="big-avatar" alt="">
+              <div id="account-offline" class="grow">
+                <label for="pseudo">Pseudo hors-ligne</label>
+                <input id="pseudo" maxlength="16" spellcheck="false" autocomplete="off">
+                <p class="muted small">Solo uniquement, pas de serveurs en ligne.</p>
+              </div>
+              <div id="account-ms" class="grow" hidden>
+                <strong id="ms-name"></strong>
+                <p class="muted small">Compte Microsoft connecté</p>
+              </div>
+            </div>
+            <div class="row">
+              <button class="btn btn-light small" id="login">Se connecter avec Microsoft</button>
+              <button class="btn small" id="logout" hidden>Se déconnecter</button>
+            </div>
+          </div>
 
-      <article class="card">
-        <h2 class="card-title px" data-px="DOSSIERS" data-scale="2"></h2>
-        <p class="hint">Mondes, captures d'écran, mods et réglages du jeu.</p>
-        <div class="row">
-          <button class="btn btn-stone small" id="open-instance">Dossier de cette version</button>
-          <button class="btn btn-stone small" id="open-data">Toutes les données</button>
+          <div class="panel">
+            <h3>Mémoire</h3>
+            <div class="ram-head"><strong id="ram-value"></strong><span class="muted small" id="ram-max"></span></div>
+            <input type="range" id="ram" min="1024" step="512" aria-label="Mémoire allouée">
+            <div class="row" id="ram-presets"></div>
+            <p class="muted small">4 Go suffisent pour la plupart des parties, 6 à 8 Go pour beaucoup de mods ou des shaders.</p>
+          </div>
+
+          <div class="panel">
+            <h3>Versions</h3>
+            <label class="check"><input type="checkbox" id="snapshots"> Afficher les snapshots dans la liste des versions</label>
+          </div>
+
+          <div class="panel">
+            <h3>Dossiers</h3>
+            <div class="row">
+              <button class="btn small" id="open-instance">Dossier de l'instance</button>
+              <button class="btn small" id="open-data">Toutes les données</button>
+            </div>
+          </div>
+
+          <div class="panel about">
+            <img src="assets/mark.svg" alt="" class="about-icon">
+            <div>
+              <strong>Facet 0.1</strong>
+              <p class="muted small">Fait maison en Rust et Tauri · <span id="repo-link">github.com/amonre555/facet</span></p>
+              <p class="muted small">Facet n'est pas un produit officiel Minecraft et n'est ni approuvé ni associé à Mojang ou Microsoft.</p>
+            </div>
+          </div>
         </div>
-      </article>
-
-      <article class="card about">
-        <img src="assets/pickaxe.png" alt="" class="about-icon">
-        <div>
-          <span class="px" data-px="PIOCHE" data-scale="3"></span>
-          <p class="hint">Version 0.1 · fait maison en Rust et Tauri.</p>
-          <p class="hint">Pioche n'est pas un produit officiel Minecraft et n'est ni approuvé ni associé à Mojang ou Microsoft.</p>
-        </div>
-      </article>
+      </section>
     </div>
+
+    <!-- ========== Barre de l'instance sélectionnée ========== -->
+    <section class="launchbar" id="launchbar">
+      <div class="launchbar-bg" id="launchbar-bg"></div>
+      <img class="launchbar-icon" id="launch-icon" alt="">
+      <div class="launchbar-info">
+        <strong id="launch-name">Mon instance</strong>
+        <div class="row tight">
+          <label class="dropdown" title="Mode">
+            <select id="loader" aria-label="Mode">
+              <option value="fabric">Fabric</option>
+              <option value="vanilla">Vanilla</option>
+            </select>
+            <svg><use href="#i-chevron"/></svg>
+          </label>
+          <label class="dropdown" title="Version">
+            <select id="version" aria-label="Version du jeu"></select>
+            <svg><use href="#i-chevron"/></svg>
+          </label>
+        </div>
+      </div>
+      <div class="grow"></div>
+      <div class="launchbar-actions">
+        <button class="btn" data-goto="mods">Mods</button>
+        <button class="btn" id="open-console">Journal</button>
+        <button class="btn" id="launch-folder">Dossier</button>
+        <button class="btn" data-goto="settings">Réglages</button>
+      </div>
+      <button class="play" id="play"><span id="play-label">JOUER</span></button>
+    </section>
+
+    <!-- ========== Console ========== -->
+    <section class="console" id="console">
+      <header class="console-head" id="console-toggle">
+        <span class="dot" id="console-dot"></span>
+        <strong>Console</strong>
+        <span class="muted" id="console-count">0</span>
+        <span class="console-status muted" id="status">Prêt</span>
+        <div class="grow"></div>
+        <button class="icon-btn" id="console-clear" title="Effacer"><svg><use href="#i-trash"/></svg></button>
+        <button class="icon-btn" id="console-copy" title="Copier"><svg><use href="#i-copy"/></svg></button>
+        <button class="icon-btn boxed" id="console-expand" title="Afficher"><svg class="flip"><use href="#i-chevron"/></svg></button>
+      </header>
+      <pre class="console-body" id="log" hidden></pre>
+    </section>
   </main>
 
-  <!-- ========== Barre JOUER (toujours visible) ========== -->
-  <footer class="playbar">
-    <div class="playbar-info">
-      <img id="bar-avatar" alt="">
-      <div>
-        <strong id="bar-title">—</strong>
-        <small id="bar-sub"></small>
-      </div>
-    </div>
-    <div class="status">
-      <div class="status-line">
-        <span id="status">Prêt à jouer</span>
-        <button class="link" id="toggle-log">Journal</button>
-      </div>
-      <div class="xp" id="xp" aria-hidden="true"></div>
-    </div>
-    <button class="btn btn-play" id="play"><span class="px" id="play-label" data-scale="4"></span></button>
-  </footer>
-
-  <pre class="log" id="log" hidden></pre>
   <div class="toast" id="toast" hidden></div>
 
   <div class="modal" id="login-modal" hidden>
     <div class="dialog">
-      <span class="px" data-px="CONNEXION" data-scale="3"></span>
-      <p>Une page s'est ouverte dans ton navigateur. Entre ce code :</p>
+      <h3>Connexion Microsoft</h3>
+      <p class="muted">Une page s'est ouverte dans ton navigateur. Entre ce code :</p>
       <div class="code" id="login-code">…</div>
-      <p class="hint" id="login-url"></p>
-      <p class="error" id="login-error" hidden></p>
-      <button class="btn btn-stone small" id="login-close">Fermer</button>
+      <p class="muted small" id="login-url"></p>
+      <p class="error small" id="login-error" hidden></p>
+      <button class="btn small" id="login-close">Fermer</button>
     </div>
   </div>
 

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 214 72">
+  <g transform="translate(0 4)">
+    <path d="M32 32 L32 8 L52.8 20Z" fill="#AFA9EC"/>
+    <path d="M32 32 L52.8 20 L52.8 44Z" fill="#7F77DD"/>
+    <path d="M32 32 L52.8 44 L32 56Z" fill="#3C3489"/>
+    <path d="M32 32 L32 56 L11.2 44Z" fill="#534AB7"/>
+    <path d="M32 32 L11.2 44 L11.2 20Z" fill="#7F77DD"/>
+    <path d="M32 32 L11.2 20 L32 8Z" fill="#C4BEF4"/>
+    <path d="M32 22 L40.7 27 L40.7 37 L32 42 L23.3 37 L23.3 27Z" fill="#F1EFFF"/>
+  </g>
+  <text x="70" y="51" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="44" font-weight="600" letter-spacing="-1" fill="#8F86E6">Facet</text>
+</svg>

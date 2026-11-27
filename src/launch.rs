@@ -63,7 +63,7 @@ pub fn run(root: &Path, game_dir: &Path, java: &Path, version: &VersionJson, cla
         ("natives_directory", natives_dir.display().to_string()),
         ("library_directory", root.join("libraries").display().to_string()),
         ("classpath_separator", sep.into()),
-        ("launcher_name", "pioche".into()),
+        ("launcher_name", "facet".into()),
         ("launcher_version", "0.1".into()),
         ("classpath", cp),
     ]);

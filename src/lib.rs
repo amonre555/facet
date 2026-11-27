@@ -46,7 +46,7 @@ pub fn data_dir() -> PathBuf {
 }
 
 fn http() -> Result<reqwest::Client> {
-    Ok(reqwest::Client::builder().user_agent("pioche-launcher/0.1").build()?)
+    Ok(reqwest::Client::builder().user_agent("facet-launcher/0.1").build()?)
 }
 
 async fn get_manifest(client: &reqwest::Client) -> Result<Manifest> {

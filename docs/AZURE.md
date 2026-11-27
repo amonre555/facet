@@ -1,4 +1,4 @@
-# Se connecter avec un compte Microsoft dans Pioche
+# Se connecter avec un compte Microsoft dans Facet
 
 Tout est gratuit. Il y a 4 étapes : 3 rapides chez Microsoft, puis une attente chez Mojang.
 Les menus d'Azure changent parfois de nom ou de place : fie-toi au sens plutôt qu'au mot exact.
@@ -20,7 +20,7 @@ Si tu as déjà un compte Azure, passe directement à l'étape 2.
 1. Va sur https://entra.microsoft.com et connecte-toi.
 2. Menu de gauche : **Applications → Inscriptions d'applications** (*App registrations*) → **Nouvelle inscription**.
 3. Remplis :
-   - **Nom** : `Pioche` (évite de mettre « Minecraft » dans le nom)
+   - **Nom** : `Facet` (évite de mettre « Minecraft » dans le nom)
    - **Types de comptes pris en charge** : **Comptes Microsoft personnels uniquement**
      (ou « annuaire organisationnel et comptes Microsoft personnels », ça marche aussi)
    - **URI de redirection** : laisse vide
@@ -41,7 +41,7 @@ echo "colle-ton-id-ici" > client_id.txt
 ```
 
 L'ID d'application n'est pas un secret : tout launcher distribué le contient. Il n'y a **pas** de mot de passe
-d'application (*client secret*) à créer, Pioche n'en a pas besoin.
+d'application (*client secret*) à créer, Facet n'en a pas besoin.
 
 ## Étape 4 — Demander l'accès à Mojang
 
@@ -52,9 +52,9 @@ Une application neuve n'a pas le droit d'appeler l'API Minecraft tant que Mojang
    (« launcher personnel open source pour lancer Minecraft Java avec Fabric et des mods Modrinth »).
 3. Attends l'e-mail de réponse : ça peut prendre de quelques jours à plusieurs semaines.
 
-## Se connecter dans Pioche
+## Se connecter dans Facet
 
-1. Ouvre Pioche → onglet **Réglages** → **Se connecter avec Microsoft**.
+1. Ouvre Facet → onglet **Réglages** → **Se connecter avec Microsoft**.
 2. Une fenêtre affiche un code, et ton navigateur s'ouvre sur microsoft.com/link.
 3. Tape le code, connecte-toi avec le compte qui possède Minecraft, accepte.
 4. Ton pseudo et « Microsoft » apparaissent en haut à droite. Tu peux jouer, y compris sur les serveurs.
@@ -66,7 +66,7 @@ En ligne de commande, c'est `cargo run --release -- login` puis `cargo run --rel
 
 ## Si ça bloque
 
-| Message dans Pioche | Cause | Solution |
+| Message dans Facet | Cause | Solution |
 |---|---|---|
 | client ID manquant | `client_id.txt` absent ou mal placé | Le mettre à la racine du projet, à côté de `README.md` |
 | Microsoft a refusé la demande (400) | Flux publics non autorisés, ID faux, ou application réservée aux comptes professionnels | Revoir l'étape 3 et le type de comptes de l'étape 2 |

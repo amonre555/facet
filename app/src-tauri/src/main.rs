@@ -1,4 +1,4 @@
-//! Pioche, l'application graphique : une fenêtre Tauri qui appelle le cœur du launcher.
+//! Facet, l'application graphique : une fenêtre Tauri qui appelle le cœur du launcher.
 //! Les fonctions marquées #[tauri::command] sont appelables depuis le JavaScript de ui/.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]

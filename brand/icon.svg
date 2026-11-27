@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#22202d"/>
+      <stop offset="1" stop-color="#121117"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#7F77DD" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#7F77DD" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <!-- tuile arrondie, avec la marge que macOS attend autour des icônes -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <rect x="101.5" y="101.5" width="821" height="821" rx="183.5" fill="none" stroke="#ffffff" stroke-opacity="0.07" stroke-width="3"/>
+  <circle cx="512" cy="512" r="330" fill="url(#glow)"/>
+  <g transform="translate(512 512) scale(10.2) translate(-32 -32)">
+    <path d="M32 32 L32 8 L52.8 20Z" fill="#AFA9EC"/>
+    <path d="M32 32 L52.8 20 L52.8 44Z" fill="#7F77DD"/>
+    <path d="M32 32 L52.8 44 L32 56Z" fill="#3C3489"/>
+    <path d="M32 32 L32 56 L11.2 44Z" fill="#534AB7"/>
+    <path d="M32 32 L11.2 44 L11.2 20Z" fill="#7F77DD"/>
+    <path d="M32 32 L11.2 20 L32 8Z" fill="#C4BEF4"/>
+    <path d="M32 22 L40.7 27 L40.7 37 L32 42 L23.3 37 L23.3 27Z" fill="#F1EFFF"/>
+  </g>
+</svg>

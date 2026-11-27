@@ -1,4 +1,4 @@
-// Tout le pixel art de Pioche est généré ici, sans aucune image externe :
+// Tout le pixel art de Facet est généré ici, sans aucune image externe :
 // police pixel, paysage animé, textures, avatars.
 (function () {
   // ---------- Police pixel 7 lignes ----------
@@ -197,14 +197,14 @@
   }
 
   class Scene {
-    constructor(canvas) {
+    constructor(canvas, { observe = true } = {}) {
       this.canvas = canvas;
       this.ctx = canvas.getContext("2d");
-      this.seed = "pioche";
+      this.seed = "facet";
       this.px = 4; // 1 pixel de la scène = 4 pixels écran
       this.running = false;
       this.t0 = performance.now();
-      new ResizeObserver(() => this.build()).observe(canvas.parentElement);
+      if (observe) new ResizeObserver(() => this.build()).observe(canvas.parentElement);
     }
 
     setSeed(seed) {
@@ -213,11 +213,11 @@
       this.build();
     }
 
-    build() {
-      const box = this.canvas.parentElement.getBoundingClientRect();
-      if (!box.width || !box.height) return;
-      const W = Math.ceil(box.width / this.px);
-      const H = Math.ceil(box.height / this.px);
+    build(size) {
+      const box = size || this.canvas.parentElement?.getBoundingClientRect();
+      if (!box || !box.width || !box.height) return;
+      const W = size ? size.width : Math.ceil(box.width / this.px);
+      const H = size ? size.height : Math.ceil(box.height / this.px);
       this.canvas.width = W;
       this.canvas.height = H;
       this.W = W;
@@ -391,5 +391,19 @@
     }
   }
 
-  window.Pixel = { text, set, texture, avatar, blockIcon, Scene, timeOfDay, hash };
+  /** Image fixe d'un paysage (pour les bannières floutées des cartes). Mise en cache par graine. */
+  const snapshots = new Map();
+  function landscape(seed, width = 160, height = 60) {
+    const key = `${seed}|${width}x${height}|${timeOfDay()}`;
+    if (!snapshots.has(key)) {
+      const c = document.createElement("canvas");
+      const sc = new Scene(c, { observe: false });
+      sc.seed = seed;
+      sc.build({ width, height });
+      snapshots.set(key, c.toDataURL());
+    }
+    return snapshots.get(key);
+  }
+
+  window.Pixel = { text, set, texture, avatar, blockIcon, Scene, timeOfDay, hash, landscape };
 })();
