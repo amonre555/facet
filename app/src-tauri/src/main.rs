@@ -56,6 +56,21 @@ async fn mod_details(slugs: Vec<String>) -> Result<Vec<launcher::ModInfo>, Strin
 }
 
 #[tauri::command]
+fn list_instances() -> Result<Vec<launcher::Instance>, String> {
+    launcher::list_instances().map_err(err)
+}
+
+#[tauri::command]
+fn save_instance(instance: launcher::Instance) -> Result<launcher::Instance, String> {
+    launcher::save_instance(instance).map_err(err)
+}
+
+#[tauri::command]
+fn delete_instance(id: String) -> Result<String, String> {
+    launcher::delete_instance(&id).map(|p| p.display().to_string()).map_err(err)
+}
+
+#[tauri::command]
 fn perf_pack() -> Vec<String> {
     launcher::PERF_PACK.iter().map(|s| s.to_string()).collect()
 }
@@ -118,6 +133,9 @@ fn main() {
             search_mods,
             mod_details,
             perf_pack,
+            list_instances,
+            save_instance,
+            delete_instance,
             open_folder
         ])
         .run(tauri::generate_context!())

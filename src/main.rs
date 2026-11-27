@@ -54,6 +54,7 @@ async fn main() -> Result<()> {
                 fabric,
                 mods,
                 ram_mb,
+                instance: None,
                 offline_name: (cmd == "offline")
                     .then(|| args.get(2).cloned().unwrap_or("Joueur".into())),
             })

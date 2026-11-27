@@ -4,6 +4,7 @@
 pub mod auth;
 mod download;
 mod fabric;
+pub mod instances;
 mod launch;
 mod mods;
 mod mojang;
@@ -219,6 +220,24 @@ pub struct PlayOptions {
     pub ram_mb: u32,
     /// Some(pseudo) = mode hors-ligne, None = compte Microsoft
     pub offline_name: Option<String>,
+    /// Instance à lancer (son dossier de jeu). None = ancien dossier « version-loader ».
+    #[serde(default)]
+    pub instance: Option<String>,
+}
+
+pub use instances::Instance;
+
+pub fn list_instances() -> Result<Vec<Instance>> {
+    instances::list()
+}
+
+pub fn save_instance(inst: Instance) -> Result<Instance> {
+    instances::save(inst)
+}
+
+/// Déplace l'instance dans data/trash/ et renvoie où elle est partie.
+pub fn delete_instance(id: &str) -> Result<PathBuf> {
+    instances::delete(id)
 }
 
 /// Prépare tout (téléchargements, Fabric, mods, Java) puis lance le jeu et attend sa fermeture.
@@ -250,9 +269,14 @@ pub async fn play(opts: PlayOptions) -> Result<()> {
     let start = std::time::Instant::now();
     let (version, classpath) = install(&client, entry, opts.fabric).await?;
 
-    // Chaque combinaison version + loader a son propre dossier (mondes, réglages, mods).
-    let loader = if opts.fabric { "fabric" } else { "vanilla" };
-    let game_dir = data_dir().join("instances").join(format!("{}-{loader}", version.id));
+    // Chaque instance a son propre dossier (mondes, réglages, mods).
+    let game_dir = match &opts.instance {
+        Some(id) => instances::dir(id)?,
+        None => {
+            let loader = if opts.fabric { "fabric" } else { "vanilla" };
+            data_dir().join("instances").join(format!("{}-{loader}", version.id))
+        }
+    };
     if opts.fabric {
         let wanted = opts
             .mods
@@ -274,9 +298,16 @@ pub async fn play(opts: PlayOptions) -> Result<()> {
     report::log(format!("Prêt en {:.1}s, lancement…", start.elapsed().as_secs_f32()));
     report::started();
     let ram = opts.ram_mb;
+    let played = std::time::Instant::now();
     // Le jeu tourne longtemps : on attend sa fermeture hors du thread async.
-    tokio::task::spawn_blocking(move || {
+    let result = tokio::task::spawn_blocking(move || {
         launch::run(&data_dir(), &game_dir, &java, &version, &classpath, &account, ram)
     })
-    .await?
+    .await?;
+    if let Some(id) = &opts.instance {
+        if let Err(e) = instances::record_play(id, played.elapsed().as_secs()) {
+            report::log(format!("temps de jeu non enregistré : {e:#}"));
+        }
+    }
+    result
 }

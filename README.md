@@ -11,7 +11,8 @@ Licence MIT. Facet n'est pas un produit officiel Minecraft et n'est ni approuvé
 cargo run -p facet
 ```
 
-- **Accueil** : tes instances (version, loader, temps de jeu, mods) et les mods populaires pour ta version.
+- **Instances** : autant que tu veux (Survie, Créatif moddé…), chacune avec sa version, son loader, ses mods, sa mémoire, ses mondes et son temps de jeu. Rangées dans `data/instances/<id>/`, la suppression passe par une corbeille.
+- **Accueil** : tes instances et les mods populaires pour la version de l'instance choisie.
 - **Mods** : recherche Modrinth en direct, tri, catégories, installation en un clic, liste des mods installés.
 - **Réglages** : compte, mémoire, versions, dossiers.
 - **Barre de lancement** et **console** toujours visibles en bas.

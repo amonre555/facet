@@ -21,6 +21,8 @@
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M6.5 7l1 12.5h9l1-12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol>
     <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15.5 8.5V5.5a1 1 0 0 0-1-1h-9a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="18" cy="12" r="1.6" fill="currentColor"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5.5 12.5 4 4 9-9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   </svg>
 
@@ -72,6 +74,7 @@
     <button class="nav" data-page="mods" title="Mods"><svg><use href="#i-puzzle"/></svg></button>
     <button class="nav" data-page="settings" title="Réglages"><svg><use href="#i-gear"/></svg></button>
     <div class="grow"></div>
+    <div class="side-instances" id="side-instances"></div>
     <button class="nav" id="side-folder" title="Ouvrir le dossier du jeu"><svg><use href="#i-folder"/></svg></button>
   </nav>
 
@@ -81,8 +84,8 @@
       <!-- Accueil -->
       <section class="page" id="page-home">
         <div class="section-head">
-          <h2>Instances récentes</h2>
-          <span class="muted small">Les instances multiples arrivent à la prochaine étape</span>
+          <h2>Instances</h2>
+          <button class="link" id="new-instance-link">+ Nouvelle instance</button>
         </div>
         <div class="instance-grid" id="instance-grid"></div>
 
@@ -95,6 +98,9 @@
 
       <!-- Mods -->
       <section class="page" id="page-mods" hidden>
+        <div class="section-head">
+          <h2>Mods de <span id="mods-instance"></span></h2>
+        </div>
         <div class="mods-toolbar">
           <div class="search">
             <svg><use href="#i-search"/></svg>
@@ -146,11 +152,11 @@
           </div>
 
           <div class="panel">
-            <h3>Mémoire</h3>
+            <h3>Mémoire par défaut</h3>
             <div class="ram-head"><strong id="ram-value"></strong><span class="muted small" id="ram-max"></span></div>
             <input type="range" id="ram" min="1024" step="512" aria-label="Mémoire allouée">
             <div class="row" id="ram-presets"></div>
-            <p class="muted small">4 Go suffisent pour la plupart des parties, 6 à 8 Go pour beaucoup de mods ou des shaders.</p>
+            <p class="muted small">Utilisée par les instances qui n'ont pas leur propre réglage. 4 Go suffisent la plupart du temps, 6 à 8 Go pour beaucoup de mods ou des shaders.</p>
           </div>
 
           <div class="panel">
@@ -162,6 +168,7 @@
             <h3>Dossiers</h3>
             <div class="row">
               <button class="btn small" id="open-instance">Dossier de l'instance</button>
+              <button class="btn small" id="open-trash">Corbeille</button>
               <button class="btn small" id="open-data">Toutes les données</button>
             </div>
           </div>
@@ -225,6 +232,66 @@
   </main>
 
   <div class="toast" id="toast" hidden></div>
+
+  <!-- Création / modification d'une instance -->
+  <div class="modal" id="edit-modal" hidden>
+    <form class="dialog form" id="edit-form">
+      <div class="edit-head">
+        <img id="edit-icon" alt="">
+        <h3 id="edit-title">Nouvelle instance</h3>
+      </div>
+      <label>Nom
+        <input id="edit-name" maxlength="40" placeholder="Survie avec les potes" autocomplete="off" spellcheck="false" required>
+      </label>
+      <div class="two">
+        <label>Version
+          <select id="edit-version"></select>
+        </label>
+        <label>Mode
+          <select id="edit-loader">
+            <option value="fabric">Fabric (mods)</option>
+            <option value="vanilla">Vanilla</option>
+          </select>
+        </label>
+      </div>
+      <div class="two">
+        <label id="edit-mods-label">Mods de départ
+          <select id="edit-mods">
+            <option value="perf">Pack d'optimisation</option>
+            <option value="none">Aucun mod</option>
+          </select>
+        </label>
+        <label>Mémoire
+          <select id="edit-ram"></select>
+        </label>
+      </div>
+      <p class="error small" id="edit-error" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn" id="edit-cancel">Annuler</button>
+        <button type="submit" class="btn btn-light" id="edit-submit">Créer</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Confirmation de suppression -->
+  <div class="modal" id="delete-modal" hidden>
+    <div class="dialog">
+      <h3>Supprimer « <span id="delete-name"></span> » ?</h3>
+      <p class="muted">Ses mondes, réglages et mods iront dans la corbeille de Facet. Tu pourras les récupérer depuis Réglages → Dossiers → Corbeille.</p>
+      <div class="dialog-actions">
+        <button class="btn" id="delete-cancel">Annuler</button>
+        <button class="btn btn-danger" id="delete-confirm">Supprimer</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card-menu" id="card-menu" hidden>
+    <button data-act="play">Jouer</button>
+    <button data-act="edit">Modifier</button>
+    <button data-act="duplicate">Dupliquer</button>
+    <button data-act="folder">Ouvrir le dossier</button>
+    <button data-act="delete" class="danger">Supprimer</button>
+  </div>
 
   <div class="modal" id="login-modal" hidden>
     <div class="dialog">
