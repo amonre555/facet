@@ -2,21 +2,21 @@
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const $ = (id) => document.getElementById(id);
-const P = window.Pixel;
+const V = window.Voxel;
 const IS_MAC = /Mac/.test(navigator.platform);
 
 const CATEGORIES = [
-  ["optimization", "Optimisation"],
-  ["utility", "Utilitaire"],
-  ["decoration", "Décoration"],
-  ["adventure", "Aventure"],
-  ["technology", "Technologie"],
-  ["magic", "Magie"],
-  ["storage", "Stockage"],
-  ["worldgen", "Génération"],
-  ["mobs", "Créatures"],
-  ["equipment", "Équipement"],
-  ["food", "Nourriture"],
+  ["optimization", "Optimization"],
+  ["utility", "Utility"],
+  ["decoration", "Decoration"],
+  ["adventure", "Adventure"],
+  ["technology", "Technology"],
+  ["magic", "Magic"],
+  ["storage", "Storage"],
+  ["worldgen", "World gen"],
+  ["mobs", "Mobs"],
+  ["equipment", "Equipment"],
+  ["food", "Food"],
   ["transportation", "Transport"],
 ];
 const CAT_LABEL = Object.fromEntries(CATEGORIES);
@@ -29,7 +29,7 @@ const saved = JSON.parse(localStorage.getItem("facet.settings") || localStorage.
 const settings = {
   snapshots: saved.snapshots ?? false,
   ram: saved.ram ?? 4096,
-  pseudo: saved.pseudo ?? "Joueur",
+  pseudo: saved.pseudo ?? "Player",
   page: saved.page ?? "home",
   selected: saved.selected ?? null,
   migrated: saved.migrated ?? false,
@@ -39,7 +39,6 @@ const save = () => localStorage.setItem("facet.settings", JSON.stringify(setting
 const state = {
   versions: null,
   ramMax: 8192,
-  perfPack: [],
   instances: [],
   account: null, // pseudo Microsoft si connecté
   busy: false,
@@ -54,6 +53,7 @@ const state = {
   logLines: 0,
   editing: null, // instance en cours de modification (null = création)
   menuFor: null, // instance dont le menu « … » est ouvert
+  running: null, // id de l'instance en cours de jeu
 };
 
 // ---------- Utilitaires ----------
@@ -78,18 +78,18 @@ function icon(name) {
 }
 
 function formatCount(n) {
-  if (n >= 1e6) return `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(".", ",")} M`;
-  if (n >= 1e3) return `${Math.round(n / 1e3)} k`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M`;
+  if (n >= 1e3) return `${Math.round(n / 1e3)}k`;
   return String(n);
 }
 
 function formatDuration(sec) {
-  if (!sec) return "jamais lancée";
+  if (!sec) return "never played";
   const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
-  return h ? `${h} h ${String(m).padStart(2, "0")}` : `${Math.max(1, m)} min`;
+  return h ? `${h}h ${String(m).padStart(2, "0")}m` : `${Math.max(1, m)}m`;
 }
 
-const gb = (mb) => `${(mb / 1024).toFixed(mb % 1024 ? 1 : 0).replace(".", ",")} Go`;
+const gb = (mb) => `${(mb / 1024).toFixed(mb % 1024 ? 1 : 0)} GB`;
 
 let toastTimer;
 function toast(msg) {
@@ -99,9 +99,8 @@ function toast(msg) {
   toastTimer = setTimeout(() => ($("toast").hidden = true), 2600);
 }
 
-const playerName = () => state.account || settings.pseudo || "Joueur";
-const banner = (inst) => P.landscape(inst.id || inst.name, 160, 60);
-const instIcon = (inst) => P.landscape(`${inst.id || inst.name}-icon`, 32, 32);
+const playerName = () => state.account || settings.pseudo || "Player";
+const instIcon = (inst) => V.icon(inst.id || inst.name);
 const loaderLabel = (l) => (l === "fabric" ? "Fabric" : "Vanilla");
 
 // ---------- Instances ----------
@@ -117,7 +116,6 @@ function select(id) {
   state.hits = [];
   renderInstances();
   if (!$("page-mods").hidden) renderMods();
-  loadPopular();
 }
 
 async function reloadInstances() {
@@ -146,81 +144,75 @@ async function updateCurrent(changes) {
 
 function instanceCard(inst) {
   const selected = inst.id === cur()?.id;
-  const mods = inst.loader === "fabric" ? `${inst.mods.length} mods` : "aucun mod";
-  const card = el(
+  const stop = (fn) => (e) => {
+    e.stopPropagation();
+    fn(e);
+  };
+  return el(
     "div",
     {
       class: `instance-card${selected ? " selected" : ""}`,
       role: "button",
       tabindex: "0",
-      title: "Double-clic pour jouer",
+      title: "Double-click to play",
       onclick: () => select(inst.id),
       ondblclick: () => {
         select(inst.id);
         play();
       },
     },
-    el("div", { class: "card-bg", style: `background-image:url(${banner(inst)})` }),
     el("img", { src: instIcon(inst), alt: "" }),
     el(
       "div",
-      {},
+      { class: "card-body" },
       el("strong", {}, inst.name),
-      el("div", { class: "meta" }, `${inst.version} · ${inst.loader}`),
       el(
         "div",
-        { class: "meta-2" },
-        el("span", { class: "row tight" }, icon("clock"), formatDuration(inst.playtime_secs)),
-        el("span", {}, mods),
+        { class: "chips-row" },
+        el("span", { class: "mini" }, inst.version),
+        el("span", { class: "mini" }, loaderLabel(inst.loader)),
+        state.running === inst.id
+          ? el("span", { class: "badge" }, "En jeu")
+          : el("span", { class: "stat" }, icon("clock"), formatDuration(inst.playtime_secs)),
+        inst.loader === "fabric" ? el("span", { class: "stat" }, icon("puzzle"), `${inst.mods.length}`) : null,
       ),
     ),
     el(
       "div",
-      { class: "card-actions" },
-      el(
-        "button",
-        {
-          class: "icon-btn play-btn",
-          title: "Jouer",
-          onclick: (e) => {
-            e.stopPropagation();
-            select(inst.id);
-            play();
-          },
-        },
-        icon("play"),
-      ),
-      el(
-        "button",
-        {
-          class: "icon-btn",
-          title: "Plus d'actions",
-          onclick: (e) => {
-            e.stopPropagation();
-            openCardMenu(inst, e.currentTarget);
-          },
-        },
-        icon("dots"),
-      ),
+      { class: "actions" },
+      selected
+        ? el("button", { class: "btn small btn-light", onclick: stop(() => play()) }, icon("play"), "Play")
+        : el("button", { class: "btn small", onclick: stop(() => select(inst.id)) }, "Select"),
+      el("button", { class: "icon-btn", title: "More actions", onclick: stop((e) => openCardMenu(inst, e.currentTarget)) }, icon("dots")),
     ),
   );
-  return card;
+}
+
+function formatLastPlayed(ts) {
+  if (!ts) return "Never played";
+  const days = Math.floor((Date.now() / 1000 - ts) / 86400);
+  if (days <= 0) return "Played today";
+  if (days === 1) return "Played yesterday";
+  if (days < 30) return `Played ${days} days ago`;
+  return `Played ${new Date(ts * 1000).toLocaleDateString("en-US", { month: "long", day: "numeric" })}`;
 }
 
 function renderInstances() {
   const inst = cur();
   if (!inst) return;
-  const b = banner(inst), ic = instIcon(inst);
 
-  // grille de l'accueil
+  // page Instances (filtrée par la recherche)
+  const q = $("inst-search").value.trim().toLowerCase();
+  const shown = state.instances.filter((i) => !q || `${i.name} ${i.version} ${i.loader}`.toLowerCase().includes(q));
+  $("inst-count").textContent = state.instances.length;
   $("instance-grid").replaceChildren(
-    ...state.instances.map(instanceCard),
-    el("button", { class: "new-card", onclick: () => openEditor(null) }, icon("plus"), "Nouvelle instance"),
+    ...(shown.length ? shown.map(instanceCard) : [el("p", { class: "empty-state" }, "No instance matches.")]),
   );
 
-  // raccourcis dans la barre latérale (les 4 plus récentes)
+  // raccourcis dans la barre latérale : l'instance choisie et les deux dernières jouées
+  const recent = [inst, ...[...state.instances].filter((i) => i.id !== inst.id).sort((a, b) => (b.last_played || 0) - (a.last_played || 0))].slice(0, 3);
   $("side-instances").replaceChildren(
-    ...state.instances.slice(0, 4).map((i) =>
+    ...recent.map((i) =>
       el(
         "button",
         { class: i.id === inst.id ? "current" : "", title: i.name, onclick: () => select(i.id) },
@@ -229,20 +221,89 @@ function renderInstances() {
     ),
   );
 
-  // barre du haut + barre de lancement
-  $("pill-icon").src = ic;
-  $("pill-name").textContent = inst.name;
-  $("launch-icon").src = ic;
-  $("launch-name").textContent = inst.name;
-  $("launchbar-bg").style.backgroundImage = `url(${b})`;
-  $("loader").value = inst.loader;
-  fillVersionSelect($("version"), inst.version);
+  renderRecent();
+
+  // sélecteur sous le bouton Jouer
+  $("picker-icon").src = instIcon(inst);
+  $("picker-name").textContent = inst.name;
+  const extra = state.running === inst.id ? "Playing" : formatLastPlayed(inst.last_played);
+  $("picker-meta").textContent = `${inst.version} · ${loaderLabel(inst.loader)} · ${extra}`;
+  $("dock-play").title = `Play "${inst.name}"`;
 
   $("vanilla-banner").hidden = inst.loader === "fabric";
-  $("popular-version").textContent = inst.version;
   $("mods-instance").textContent = inst.name;
   $("installed-count").textContent = inst.mods.length;
 }
+
+/** Accueil : les 3 dernières instances jouées (celle en cours de jeu toujours en premier). */
+function renderRecent() {
+  const byDate = [...state.instances].sort((a, b) => (b.last_played || 0) - (a.last_played || 0));
+  const running = byDate.find((i) => i.id === state.running);
+  const list = [...(running ? [running] : []), ...byDate.filter((i) => i !== running)].slice(0, 3);
+  $("recent-list").replaceChildren(
+    ...list.map((inst) => {
+      const isRunning = inst.id === state.running;
+      const isLaunching = state.busy && state.launching?.id === inst.id;
+      const mode = isLaunching ? ` js-play ${state.playMode === "running" ? "running" : "loading"}` : "";
+      const playBtn = el(
+        "button",
+        {
+          class: `gem small${mode}`,
+          disabled: state.busy ? "" : null,
+          onclick: () => {
+            select(inst.id);
+            play();
+          },
+        },
+        icon("play"),
+        el("span", { class: isLaunching ? "js-play-label" : "" }, isLaunching ? state.playLabel : "PLAY"),
+      );
+      if (isLaunching) playBtn.style.setProperty("--p", state.progress || 0);
+      return el(
+        "div",
+        { class: `recent-row${isRunning ? " running" : ""}`, ondblclick: () => (select(inst.id), play()) },
+        el("img", { src: instIcon(inst), alt: "" }),
+        el(
+          "div",
+          { class: "card-body" },
+          el("strong", {}, inst.name),
+          el(
+            "div",
+            { class: "meta" },
+            `${loaderLabel(inst.loader)} ${inst.version} ·`,
+            isRunning ? el("span", { class: "live" }, "Playing now") : formatLastPlayed(inst.last_played),
+          ),
+        ),
+        playBtn,
+        el("button", { class: "icon-btn", title: "Edit instance", onclick: () => openEditor(inst) }, icon("settings")),
+      );
+    }),
+  );
+}
+
+/** Menu du sélecteur : toutes les instances, puis les actions sur l'instance choisie. */
+function openInstMenu() {
+  const inst = cur();
+  const action = (ic, label, fn) =>
+    el("button", { class: "action", onclick: () => (closeInstMenu(), fn()) }, icon(ic), label);
+  $("inst-menu").replaceChildren(
+    ...state.instances.map((i) =>
+      el(
+        "button",
+        { class: i.id === inst.id ? "current" : "", onclick: () => (closeInstMenu(), select(i.id)) },
+        el("img", { src: instIcon(i), alt: "" }),
+        el("span", {}, el("strong", {}, i.name), el("small", {}, `${i.version} · ${loaderLabel(i.loader)}`)),
+      ),
+    ),
+    el("hr"),
+    action("edit", "Edit instance", () => openEditor(cur())),
+    action("puzzle", "Manage mods", () => showPage("mods")),
+    action("folder", "Open folder", openInstance),
+    action("plus", "New instance", () => openEditor(null)),
+  );
+  $("inst-menu").hidden = false;
+}
+const closeInstMenu = () => ($("inst-menu").hidden = true);
 
 /** Remplit une liste de versions (releases, + snapshots si activés), en gardant `keep` même si c'est un snapshot. */
 function fillVersionSelect(select, keep) {
@@ -254,7 +315,7 @@ function fillVersionSelect(select, keep) {
     (v) => v.kind === "release" || (settings.snapshots && v.kind === "snapshot") || v.id === keep,
   );
   select.replaceChildren(
-    ...list.map((v) => el("option", { value: v.id }, v.id === state.versions.latest_release ? `${v.id} (dernière)` : v.id)),
+    ...list.map((v) => el("option", { value: v.id }, v.id === state.versions.latest_release ? `${v.id} (latest)` : v.id)),
   );
   select.value = keep;
 }
@@ -280,9 +341,9 @@ $("card-menu").onclick = async (e) => {
     play();
   } else if (act === "edit") openEditor(inst);
   else if (act === "duplicate") {
-    const copy = await persist({ ...inst, id: "", name: `${inst.name} (copie)` });
+    const copy = await persist({ ...inst, id: "", name: `${inst.name} (copy)` });
     select(copy.id);
-    toast("Instance dupliquée (réglages et mods, sans les mondes)");
+    toast("Instance duplicated (settings and mods, without worlds)");
   } else if (act === "folder") invoke("open_folder", { sub: `instances/${inst.id}` });
   else if (act === "delete") {
     state.menuFor = inst;
@@ -302,7 +363,7 @@ $("delete-confirm").onclick = async () => {
     if (settings.selected === inst.id) settings.selected = state.instances[0].id;
     save();
     renderInstances();
-    toast(`« ${inst.name} » est dans la corbeille`);
+    toast(`"${inst.name}" moved to the trash`);
   } catch (e) {
     toast(String(e));
   }
@@ -319,15 +380,13 @@ function openEditor(inst) {
     loader: "fabric",
     ram_mb: null,
   };
-  $("edit-title").textContent = creating ? "Nouvelle instance" : `Modifier « ${inst.name} »`;
-  $("edit-submit").textContent = creating ? "Créer" : "Enregistrer";
+  $("edit-title").textContent = creating ? "New instance" : `Edit "${inst.name}"`;
+  $("edit-submit").textContent = creating ? "Create" : "Save";
   $("edit-name").value = base.name;
   fillVersionSelect($("edit-version"), base.version);
   $("edit-loader").value = base.loader;
-  $("edit-mods").value = "perf";
-  $("edit-mods-label").hidden = !creating;
   $("edit-ram").replaceChildren(
-    el("option", { value: "" }, `Par défaut (${gb(settings.ram)})`),
+    el("option", { value: "" }, `Default (${gb(settings.ram)})`),
     ...[2048, 3072, 4096, 6144, 8192, 12288, 16384]
       .filter((mb) => mb <= state.ramMax)
       .map((mb) => el("option", { value: mb }, gb(mb))),
@@ -340,9 +399,8 @@ function openEditor(inst) {
 }
 
 function updateEditIcon() {
-  const seed = state.editing?.id || $("edit-name").value || "nouvelle";
-  $("edit-icon").src = P.landscape(`${seed}-icon`, 32, 32);
-  $("edit-mods-label").style.opacity = $("edit-loader").value === "fabric" ? 1 : 0.4;
+  const seed = state.editing?.id || $("edit-name").value || "new";
+  $("edit-icon").src = V.icon(seed);
 }
 $("edit-name").oninput = updateEditIcon;
 $("edit-loader").onchange = updateEditIcon;
@@ -352,13 +410,13 @@ $("edit-form").onsubmit = async (e) => {
   e.preventDefault();
   const name = $("edit-name").value.trim();
   if (!name) {
-    $("edit-error").textContent = "Donne un nom à l'instance.";
+    $("edit-error").textContent = "Give the instance a name.";
     $("edit-error").hidden = false;
     return;
   }
   const creating = !state.editing;
   const inst = {
-    ...(state.editing || { id: "", mods: $("edit-mods").value === "perf" ? [...state.perfPack] : [] }),
+    ...(state.editing || { id: "", mods: [] }),
     name,
     version: $("edit-version").value,
     loader: $("edit-loader").value,
@@ -368,7 +426,7 @@ $("edit-form").onsubmit = async (e) => {
     const savedInst = await persist(inst);
     $("edit-modal").hidden = true;
     select(savedInst.id);
-    toast(creating ? `« ${savedInst.name} » créée` : "Instance enregistrée");
+    toast(creating ? `"${savedInst.name}" created` : "Instance saved");
   } catch (err) {
     $("edit-error").textContent = String(err);
     $("edit-error").hidden = false;
@@ -379,10 +437,10 @@ $("edit-form").onsubmit = async (e) => {
 async function createDefault(from = {}) {
   const inst = await persist({
     id: from.id || "",
-    name: from.name || "Mon instance",
+    name: from.name || "My instance",
     version: from.version || state.versions?.latest_release || "26.3",
     loader: from.loader || "fabric",
-    mods: from.mods || [...state.perfPack],
+    mods: from.mods || [],
     ram_mb: null,
   });
   settings.selected = inst.id;
@@ -412,12 +470,14 @@ async function migrateOldSettings() {
 function showPage(page) {
   settings.page = page;
   save();
-  for (const n of document.querySelectorAll(".nav[data-page]")) {
+  for (const n of document.querySelectorAll(".rail-item[data-page]")) {
     if (n.dataset.page === page) n.setAttribute("aria-current", "page");
     else n.removeAttribute("aria-current");
   }
   for (const p of document.querySelectorAll(".page")) p.hidden = p.id !== `page-${page}`;
   $("account-menu").hidden = true;
+  document.body.classList.toggle("on-home", page === "home");
+  closeInstMenu();
   if (page === "mods") renderMods();
 }
 
@@ -438,33 +498,19 @@ async function setInstalled(slug, on, title = slug) {
   const mods = on ? [...new Set([...inst.mods, slug])] : inst.mods.filter((m) => m !== slug);
   const switching = on && inst.loader !== "fabric";
   await updateCurrent({ mods, loader: switching ? "fabric" : inst.loader });
-  toast(switching ? `« ${inst.name} » passe en Fabric pour utiliser les mods` : on ? `${title} ajouté à « ${inst.name} »` : `${title} retiré`);
+  toast(switching ? `"${inst.name}" switched to Fabric to use mods` : on ? `${title} added to "${inst.name}"` : `${title} removed`);
 }
 
-function installButton(m, compact = false) {
+function installButton(m) {
   const installed = cur().mods.includes(m.slug);
-  if (compact) {
-    return el(
-      "button",
-      {
-        class: `icon-btn${installed ? " on" : ""}`,
-        title: installed ? "Retirer" : "Installer",
-        onclick: async () => {
-          await setInstalled(m.slug, !installed, m.title);
-          renderPopular();
-        },
-      },
-      icon(installed ? "check" : "download"),
-    );
-  }
   const btn = el(
     "button",
     { class: `btn small ${installed ? "is-installed" : "btn-light"}` },
     icon(installed ? "check" : "download"),
-    installed ? "Installé" : "Installer",
+    installed ? "Installed" : "Install",
   );
-  btn.addEventListener("mouseenter", () => installed && (btn.lastChild.textContent = "Retirer"));
-  btn.addEventListener("mouseleave", () => installed && (btn.lastChild.textContent = "Installé"));
+  btn.addEventListener("mouseenter", () => installed && (btn.lastChild.textContent = "Remove"));
+  btn.addEventListener("mouseleave", () => installed && (btn.lastChild.textContent = "Installed"));
   btn.addEventListener("click", async () => {
     await setInstalled(m.slug, !installed, m.title);
     renderMods(false);
@@ -475,10 +521,10 @@ function installButton(m, compact = false) {
 function modIcon(m, cls) {
   return el("img", {
     class: cls,
-    src: m.icon_url || P.blockIcon(m.slug),
+    src: m.icon_url || V.blockIcon(m.slug),
     alt: "",
     loading: "lazy",
-    onerror: (e) => (e.target.src = P.blockIcon(m.slug)),
+    onerror: (e) => (e.target.src = V.blockIcon(m.slug)),
   });
 }
 
@@ -492,7 +538,7 @@ function modCard(m) {
     el(
       "div",
       { class: "mod-body" },
-      el("h3", {}, m.title, m.author ? el("span", { class: "by" }, `par ${m.author}`) : null),
+      el("h3", {}, m.title, m.author ? el("span", { class: "by" }, `by ${m.author}`) : null),
       el("p", { title: m.description }, m.description),
       el(
         "div",
@@ -502,37 +548,6 @@ function modCard(m) {
       ),
     ),
     installButton(m),
-  );
-}
-
-let popular = [];
-let popularFor = null;
-async function loadPopular() {
-  const version = cur()?.version;
-  if (!version || version === popularFor) return renderPopular();
-  popularFor = version;
-  try {
-    const res = await invoke("search_mods", { query: "", game: version, category: null, sort: "downloads", offset: 0 });
-    popular = res.hits.slice(0, 8);
-    for (const h of res.hits) state.details.set(h.slug, h);
-    renderPopular();
-  } catch {
-    popularFor = null;
-    $("popular").replaceChildren(el("p", { class: "muted" }, "Modrinth est injoignable pour le moment."));
-  }
-}
-
-function renderPopular() {
-  $("popular").replaceChildren(
-    ...popular.map((m) =>
-      el(
-        "div",
-        { class: "mini-mod" },
-        modIcon(m, ""),
-        el("div", {}, el("strong", {}, m.title), el("small", {}, `${formatCount(m.downloads)} téléchargements`)),
-        installButton(m, true),
-      ),
-    ),
   );
 }
 
@@ -580,7 +595,7 @@ async function search(reset) {
     renderMods(false);
   } catch (e) {
     if (seq !== state.searchSeq) return;
-    $("mod-grid").replaceChildren(el("p", { class: "empty-state" }, `Impossible de joindre Modrinth : ${e}`));
+    $("mod-grid").replaceChildren(el("p", { class: "empty-state" }, `Cannot reach Modrinth: ${e}`));
   }
 }
 
@@ -596,40 +611,37 @@ async function renderMods(fetch = true) {
   if (state.view === "installed") {
     $("load-more").hidden = true;
     $("results-info").replaceChildren(
-      `${inst.mods.length} mod(s) installés au lancement de « ${inst.name} » (${inst.version}), dépendances comprises. `,
-      el("button", { class: "link", onclick: resetPack }, "Remettre le pack d'optimisation"),
+      `${inst.mods.length} mod(s) installed when "${inst.name}" (${inst.version}) launches, plus their dependencies.`,
     );
     await loadDetails(inst.mods);
     const list = inst.mods.map((s) => state.details.get(s) || { slug: s, title: s, description: "", downloads: 0, categories: [] });
     grid.replaceChildren(
-      ...(list.length ? list.map(modCard) : [el("p", { class: "empty-state" }, "Aucun mod. Va dans « Découvrir » pour en ajouter.")]),
+      ...(list.length ? list.map(modCard) : [el("p", { class: "empty-state" }, "No mods yet. Go to Discover to add some.")]),
     );
     return;
   }
 
   if (fetch) return search(true);
-  $("results-info").textContent = state.total ? `${formatCount(state.total)} mods compatibles avec Fabric ${inst.version}` : "";
+  $("results-info").textContent = state.total ? `${formatCount(state.total)} mods for Fabric ${inst.version}` : "";
   grid.replaceChildren(
-    ...(state.hits.length ? state.hits.map(modCard) : [el("p", { class: "empty-state" }, "Aucun mod trouvé pour cette recherche.")]),
+    ...(state.hits.length ? state.hits.map(modCard) : [el("p", { class: "empty-state" }, "No mods found for this search.")]),
   );
   $("load-more").hidden = state.hits.length >= state.total;
-}
-
-async function resetPack() {
-  await updateCurrent({ mods: [...state.perfPack] });
-  renderMods();
-  toast("Pack d'optimisation remis");
 }
 
 // ---------- Compte ----------
 
 function renderAccount() {
   const name = playerName();
-  const avatar = P.avatar(name);
-  for (const id of ["chip-avatar", "side-avatar", "settings-avatar"]) $(id).src = avatar;
+  const avatar = V.avatar(name);
+  for (const id of ["chip-avatar", "settings-avatar"]) $(id).src = avatar;
   $("chip-name").textContent = name;
+  $("welcome-avatar").src = avatar;
+  $("welcome-name").textContent = name;
+  $("hero-name").textContent = name;
+  $("chip-kind").textContent = state.account ? "Microsoft account" : "Offline";
   $("menu-name").textContent = name;
-  $("menu-kind").textContent = state.account ? "Compte Microsoft" : "Hors-ligne (solo uniquement)";
+  $("menu-kind").textContent = state.account ? "Microsoft account" : "Offline (singleplayer only)";
   $("menu-login").hidden = !!state.account;
   $("menu-logout").hidden = !state.account;
   $("account-offline").hidden = !!state.account;
@@ -637,6 +649,19 @@ function renderAccount() {
   $("ms-name").textContent = state.account || "";
   $("login").hidden = !!state.account;
   $("logout").hidden = !state.account;
+}
+
+/** Skin du compte Microsoft sur la bannière ; sans compte, le skin de Facet. */
+async function loadSkin() {
+  if (!state.player) return;
+  let skin = null;
+  try {
+    skin = state.account ? await invoke("skin") : null;
+  } catch (e) {
+    log(`Skin: ${e}`);
+  }
+  const url = skin ? `data:image/png;base64,${btoa(String.fromCharCode(...skin.png))}` : null;
+  state.player.setSkin(url, skin?.slim);
 }
 
 async function login() {
@@ -649,7 +674,8 @@ async function login() {
     state.account = await invoke("login");
     $("login-modal").hidden = true;
     renderAccount();
-    toast(`Connecté en tant que ${state.account}`);
+    loadSkin();
+    toast(`Signed in as ${state.account}`);
   } catch (err) {
     $("login-error").textContent = String(err);
     $("login-error").hidden = false;
@@ -661,6 +687,7 @@ async function logout() {
   await invoke("logout");
   state.account = null;
   renderAccount();
+  loadSkin();
 }
 
 // ---------- Mémoire par défaut ----------
@@ -673,8 +700,19 @@ function renderRam() {
 
 // ---------- Lancement et console ----------
 
+const playButtons = () => document.querySelectorAll(".js-play");
+
 function setProgress(fraction) {
-  $("play").style.setProperty("--p", Math.max(0, Math.min(1, fraction)));
+  const p = Math.max(0, Math.min(1, fraction));
+  state.progress = p;
+  for (const b of playButtons()) b.style.setProperty("--p", p);
+  $("status-progress").style.setProperty("--p", p);
+  $("status-progress").parentElement.classList.toggle("on", p > 0);
+}
+
+function setPlayLabel(text) {
+  state.playLabel = text;
+  for (const l of document.querySelectorAll(".js-play-label")) l.textContent = text;
 }
 
 function setStatus(text, isError = false) {
@@ -685,9 +723,16 @@ function setStatus(text, isError = false) {
 function setPlay(mode) {
   // mode : idle | loading | running
   state.busy = mode !== "idle";
-  $("play").disabled = mode !== "idle";
-  $("play").classList.toggle("running", mode === "running");
-  $("play-label").textContent = mode === "running" ? "EN JEU" : mode === "loading" ? "PRÉPARATION…" : "JOUER";
+  for (const b of playButtons()) {
+    b.disabled = mode !== "idle";
+    b.classList.toggle("running", mode === "running");
+    b.classList.toggle("loading", mode === "loading");
+  }
+  state.playMode = mode;
+  renderRecent();
+  setPlayLabel(mode === "running" ? "PLAYING" : mode === "loading" ? "PREPARING…" : "PLAY");
+  state.player?.setMode(mode);
+  document.body.classList.toggle("in-game", mode === "running");
   $("console-dot").className = `dot${mode === "loading" ? " busy" : mode === "running" ? " running" : ""}`;
 }
 
@@ -698,8 +743,7 @@ function log(line) {
   $("console-count").textContent = ++state.logLines;
 }
 
-function toggleConsole(open = $("log").hidden) {
-  $("log").hidden = !open;
+function toggleConsole(open = !$("console").classList.contains("open")) {
   $("console").classList.toggle("open", open);
 }
 
@@ -713,7 +757,7 @@ listen("launcher", ({ payload: e }) => {
       const pct = Math.round((e.done / e.total) * 100);
       setStatus(`${e.label} : ${e.done} / ${e.total}`);
       setProgress(e.done / e.total);
-      $("play-label").textContent = `${pct} %`;
+      setPlayLabel(`${pct} %`);
       if (e.done === e.total) log(`${e.label} : ${e.total} fichiers`);
       break;
     }
@@ -724,8 +768,10 @@ listen("launcher", ({ payload: e }) => {
       break;
     case "started":
       setProgress(0);
-      setStatus(`« ${cur().name} » est lancée, bonne partie !`);
+      setStatus(`"${state.launching?.name}" is running, have fun!`);
       setPlay("running");
+      state.running = state.launching?.id;
+      renderInstances();
       break;
   }
 });
@@ -733,6 +779,7 @@ listen("launcher", ({ payload: e }) => {
 async function play() {
   if (state.busy) return;
   const inst = cur();
+  state.launching = inst;
   setPlay("loading");
   setProgress(0);
   log(`— ${inst.name} (${inst.version}, ${loaderLabel(inst.loader)}) —`);
@@ -744,10 +791,10 @@ async function play() {
         fabric: inst.loader === "fabric",
         mods: inst.mods,
         ram_mb: inst.ram_mb || settings.ram,
-        offline_name: state.account ? null : settings.pseudo || "Joueur",
+        offline_name: state.account ? null : settings.pseudo || "Player",
       },
     });
-    setStatus("Prêt");
+    setStatus("");
   } catch (err) {
     setStatus(String(err), true);
     log(`ERREUR : ${err}`);
@@ -755,19 +802,60 @@ async function play() {
   } finally {
     setPlay("idle");
     setProgress(0);
+    state.running = null;
     // le temps de jeu est enregistré par le Rust : on relit les instances
     await reloadInstances();
     renderInstances();
   }
 }
 
+/** Éclats de cristal qui jaillissent d'un bouton Jouer, puis retombent en s'effaçant. */
+function burst(button) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const r = button.getBoundingClientRect();
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  const colors = ["#f1efff", "#c4bef4", "#afa9ec", "#7f77dd", "#ffffff"];
+  const count = r.width > 200 ? 22 : 12;
+  for (let i = 0; i < count; i++) {
+    const size = 7 + Math.random() * 9;
+    const angle = (i / count) * Math.PI * 2 + Math.random() * 0.4;
+    const dist = (r.width > 200 ? 90 : 50) + Math.random() * 70;
+    const dx = Math.cos(angle) * dist, dy = Math.sin(angle) * dist * 0.7;
+    const spin = (Math.random() - 0.5) * 540;
+    const s = el("i", { class: "shard" });
+    s.style.cssText = `left:${cx - size / 2}px;top:${cy - size / 2}px;width:${size}px;height:${size * 1.4}px;background:${colors[i % colors.length]}`;
+    document.body.append(s);
+    s.animate(
+      [
+        { transform: "translate(0, 0) rotate(0) scale(.4)", opacity: 1 },
+        { transform: `translate(${dx}px, ${dy}px) rotate(${spin / 2}deg) scale(1)`, opacity: 1, offset: 0.45 },
+        { transform: `translate(${dx * 1.15}px, ${dy + 40}px) rotate(${spin}deg) scale(.6)`, opacity: 0 },
+      ],
+      { duration: 800 + Math.random() * 400, easing: "cubic-bezier(.2, .7, .3, 1)" },
+    ).onfinish = () => s.remove();
+  }
+}
+// en phase de capture : avant que play() ne désactive le bouton
+document.addEventListener(
+  "click",
+  (e) => {
+    const b = e.target.closest(".gem");
+    if (b && !b.disabled && !state.busy) burst(b);
+  },
+  true,
+);
+
 // ---------- Branchements ----------
 
-$("play").onclick = play;
-$("pill-play").onclick = play;
-for (const n of document.querySelectorAll(".nav[data-page]")) n.onclick = () => showPage(n.dataset.page);
+for (const b of playButtons()) b.onclick = play;
+for (const n of document.querySelectorAll(".rail-item[data-page]")) n.onclick = () => showPage(n.dataset.page);
+$("inst-search").oninput = () => renderInstances();
 for (const b of document.querySelectorAll("[data-goto]")) b.onclick = () => showPage(b.dataset.goto);
 $("new-instance-link").onclick = () => openEditor(null);
+$("inst-picker").onclick = (e) => {
+  e.stopPropagation();
+  $("inst-menu").hidden ? openInstMenu() : closeInstMenu();
+};
 
 $("account-chip").onclick = (e) => {
   e.stopPropagation();
@@ -775,6 +863,8 @@ $("account-chip").onclick = (e) => {
 };
 document.addEventListener("click", (e) => {
   if (!$("account-menu").contains(e.target)) $("account-menu").hidden = true;
+  if (!e.target.closest("#console, #console-toggle")) toggleConsole(false);
+  if (!e.target.closest("#inst-menu")) closeInstMenu();
   if (!$("card-menu").contains(e.target)) $("card-menu").hidden = true;
 });
 $("menu-login").onclick = login;
@@ -783,11 +873,6 @@ $("login").onclick = login;
 $("logout").onclick = logout;
 $("login-close").onclick = () => ($("login-modal").hidden = true);
 
-$("version").onchange = (e) => {
-  state.hits = [];
-  updateCurrent({ version: e.target.value }).then(loadPopular);
-};
-$("loader").onchange = (e) => updateCurrent({ loader: e.target.value });
 $("snapshots").onchange = (e) => {
   settings.snapshots = e.target.checked;
   save();
@@ -819,15 +904,15 @@ function quickSearch() {
   $("mod-search").focus();
   $("mod-search").select();
 }
-$("quick-search").onclick = quickSearch;
-$("search-kbd").textContent = IS_MAC ? "⌘ K" : "Ctrl K";
 document.addEventListener("keydown", (e) => {
   if ((IS_MAC ? e.metaKey : e.ctrlKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
     quickSearch();
   }
   if (e.key === "Escape") {
-    for (const id of ["account-menu", "card-menu", "login-modal", "edit-modal", "delete-modal"]) $(id).hidden = true;
+    for (const id of ["account-menu", "card-menu", "inst-menu", "login-modal", "edit-modal", "delete-modal", "news-modal"]) $(id).hidden = true;
+    toggleConsole(false);
+    FacetSelect.close();
   }
 });
 
@@ -845,16 +930,11 @@ $("pseudo").oninput = (e) => {
 
 const openInstance = () => invoke("open_folder", { sub: `instances/${cur().id}` });
 $("open-instance").onclick = openInstance;
-$("launch-folder").onclick = openInstance;
-$("side-folder").onclick = openInstance;
 $("open-data").onclick = () => invoke("open_folder", { sub: "" });
 $("open-trash").onclick = () => invoke("open_folder", { sub: "trash" });
 
-$("console-toggle").onclick = (e) => {
-  if (e.target.closest("#console-clear, #console-copy")) return;
-  toggleConsole();
-};
-$("open-console").onclick = () => toggleConsole(true);
+$("console-toggle").onclick = () => toggleConsole();
+$("console-close").onclick = () => toggleConsole(false);
 $("console-clear").onclick = () => {
   $("log").textContent = "";
   state.logLines = 0;
@@ -862,21 +942,118 @@ $("console-clear").onclick = () => {
 };
 $("console-copy").onclick = async () => {
   await navigator.clipboard.writeText($("log").textContent);
-  toast("Journal copié");
+  toast("Log copied");
 };
+
+// ---------- Actualités (notes de version Minecraft Java) ----------
+
+const news = { items: [] };
+
+function formatDate(iso) {
+  const d = new Date(iso);
+  return isNaN(d) ? "" : d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+}
+const kindLabel = (k) => (k === "release" ? "Release" : "Snapshot");
+
+async function loadNews() {
+  $("news").replaceChildren(el("div", { class: "news-skeleton" }), el("div", { class: "news-skeleton" }), el("div", { class: "news-skeleton" }));
+  try {
+    news.items = await invoke("news");
+    renderNews();
+  } catch (e) {
+    $("news").replaceChildren(el("p", { class: "empty-state" }, `News unavailable: ${e}`));
+  }
+}
+
+function renderNews() {
+  const list = news.items.slice(0, 4);
+  $("news").replaceChildren(
+    ...list.map((n, i) =>
+      el(
+        "button",
+        { class: "news-card", onclick: () => openNews(n) },
+        el("img", { src: n.image, alt: "", loading: "lazy", onerror: (e) => (e.target.style.visibility = "hidden") }),
+        el(
+          "div",
+          { class: "news-body" },
+          el("div", { class: "news-meta" }, el("span", { class: `tag ${n.kind}` }, kindLabel(n.kind)), formatDate(n.date)),
+          el("h3", {}, n.title),
+          el("p", {}, n.summary),
+        ),
+      ),
+    ),
+  );
+}
+
+/** Recopie le HTML de Mojang en ne gardant que des balises sûres (texte, titres, listes, code, liens). */
+function cleanHtml(html) {
+  const ALLOWED = new Set(["P", "H1", "H2", "H3", "UL", "OL", "LI", "CODE", "STRONG", "EM", "B", "I", "BR", "A"]);
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const copy = (node) => {
+    const out = document.createDocumentFragment();
+    for (const c of node.childNodes) {
+      if (c.nodeType === Node.TEXT_NODE) out.append(c.textContent);
+      else if (c.nodeType === Node.ELEMENT_NODE) {
+        if (!ALLOWED.has(c.tagName)) {
+          out.append(copy(c));
+          continue;
+        }
+        const e = document.createElement(c.tagName === "A" ? "span" : c.tagName);
+        if (c.tagName === "A") {
+          // les liens s'ouvrent dans le navigateur, seulement en https
+          const href = c.getAttribute("href") || "";
+          if (href.startsWith("https://")) {
+            const a = document.createElement("a");
+            a.href = "#";
+            a.onclick = (ev) => (ev.preventDefault(), invoke("open_url", { url: href }));
+            a.append(copy(c));
+            out.append(a);
+            continue;
+          }
+        }
+        e.append(copy(c));
+        out.append(e);
+      }
+    }
+    return out;
+  };
+  return copy(doc.body);
+}
+
+async function openNews(n) {
+  $("news-image").src = n.image;
+  $("news-tag").textContent = kindLabel(n.kind);
+  $("news-tag").className = `tag ${n.kind}`;
+  $("news-title").textContent = n.title;
+  $("news-date").textContent = formatDate(n.date);
+  $("news-text").replaceChildren(el("p", { class: "muted" }, n.summary), el("p", { class: "muted small" }, "Loading…"));
+  $("news-modal").hidden = false;
+  $("news-modal").querySelector(".reader").scrollTop = 0;
+  try {
+    $("news-text").replaceChildren(cleanHtml(await invoke("news_body", { contentPath: n.content_path })));
+  } catch (e) {
+    $("news-text").replaceChildren(el("p", {}, n.summary), el("p", { class: "error small" }, String(e)));
+  }
+}
+$("news-close").onclick = () => ($("news-modal").hidden = true);
+$("news-modal").onclick = (e) => e.target === $("news-modal") && ($("news-modal").hidden = true);
+
+// Les erreurs de l'interface vont dans le journal (sinon elles sont invisibles dans l'app).
+window.addEventListener("error", (e) => log(`UI error: ${e.message} (${e.filename?.split("/").pop()}:${e.lineno})`));
+window.addEventListener("unhandledrejection", (e) => log(`UI error: ${e.reason}`));
 
 // ---------- Démarrage ----------
 
 (async function init() {
+  FacetSelect.enhanceAll();
   setPlay("idle");
-  state.perfPack = await invoke("perf_pack");
   $("pseudo").value = settings.pseudo;
   $("snapshots").checked = settings.snapshots;
 
   const totalRam = await invoke("system_ram_mb");
   state.ramMax = Math.max(2048, Math.floor((totalRam * 0.75) / 512) * 512);
   $("ram").max = state.ramMax;
-  $("ram-max").textContent = `sur ${Math.round(totalRam / 1024)} Go`;
+  $("ram-max").textContent = `of ${Math.round(totalRam / 1024)} GB`;
   settings.ram = Math.min(settings.ram, state.ramMax);
   $("ram-presets").replaceChildren(
     ...[2048, 4096, 6144, 8192]
@@ -892,7 +1069,7 @@ $("console-copy").onclick = async () => {
   try {
     state.versions = await invoke("versions");
   } catch (err) {
-    setStatus(`Impossible de charger les versions : ${err}`, true);
+    setStatus(`Cannot load versions: ${err}`, true);
   }
   await reloadInstances();
   await migrateOldSettings();
@@ -900,8 +1077,14 @@ $("console-copy").onclick = async () => {
   if (!state.instances.some((i) => i.id === settings.selected)) settings.selected = state.instances[0].id;
   save();
 
+  try {
+    state.player = FacetSkin.mount($("player-3d"), document.querySelector(".hero"));
+    loadSkin();
+  } catch (e) {
+    log(`3D player unavailable: ${e}`);
+  }
   renderInstances();
-  showPage(["home", "mods", "settings"].includes(settings.page) ? settings.page : "home");
-  loadPopular();
+  showPage(["home", "instances", "mods", "settings"].includes(settings.page) ? settings.page : "home");
+  loadNews();
   loadDetails(cur().mods);
 })();

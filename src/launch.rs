@@ -69,7 +69,7 @@ pub fn run(root: &Path, game_dir: &Path, java: &Path, version: &VersionJson, cla
     ]);
 
     // Réglages JVM par défaut orientés performance.
-    let java = std::fs::canonicalize(java).with_context(|| format!("java introuvable : {}", java.display()))?;
+    let java = std::fs::canonicalize(java).with_context(|| format!("Java not found: {}", java.display()))?;
     let mut cmd = Command::new(&java);
     cmd.arg(format!("-Xmx{ram_mb}M"));
     cmd.args([
@@ -84,7 +84,7 @@ pub fn run(root: &Path, game_dir: &Path, java: &Path, version: &VersionJson, cla
     cmd.current_dir(&game_dir);
 
     crate::report::log(format!("Java : {}", java.display()));
-    let status = cmd.status().with_context(|| format!("impossible de lancer {}", java.display()))?;
-    crate::report::log(format!("Le jeu s'est fermé ({status})"));
+    let status = cmd.status().with_context(|| format!("cannot start {}", java.display()))?;
+    crate::report::log(format!("Game closed ({status})"));
     Ok(())
 }

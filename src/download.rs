@@ -39,7 +39,7 @@ async fn fetch(client: &reqwest::Client, job: &Job) -> Result<()> {
         .await?;
     let hash = sha1_hex(&bytes);
     if hash != job.sha1 {
-        bail!("SHA1 invalide pour {} (attendu {}, reçu {hash})", job.url, job.sha1);
+        bail!("bad SHA1 for {} (expected {}, got {hash})", job.url, job.sha1);
     }
     if let Some(parent) = job.path.parent() {
         tokio::fs::create_dir_all(parent).await?;
@@ -54,7 +54,7 @@ async fn fetch(client: &reqwest::Client, job: &Job) -> Result<()> {
 pub async fn download_all(client: &reqwest::Client, label: &str, jobs: Vec<Job>) -> Result<()> {
     let todo: Vec<Job> = jobs.into_iter().filter(|j| !already_ok(j)).collect();
     if todo.is_empty() {
-        crate::report::log(format!("{label} : déjà à jour"));
+        crate::report::log(format!("{label}: up to date"));
         return Ok(());
     }
     let total = todo.len();
@@ -83,7 +83,7 @@ pub async fn download_all(client: &reqwest::Client, label: &str, jobs: Vec<Job>)
                     crate::report::progress(&label, n, total);
                 }
                 match last_err {
-                    Some(e) => Err(e).with_context(|| format!("échec : {}", job.url)),
+                    Some(e) => Err(e).with_context(|| format!("failed: {}", job.url)),
                     None => Ok(()),
                 }
             }
@@ -113,12 +113,12 @@ pub async fn fetch_json_cached<T: serde::de::DeserializeOwned>(
     let bytes = client.get(url).send().await?.error_for_status()?.bytes().await?;
     if let Some(h) = expected_sha1 {
         if sha1_hex(&bytes) != h {
-            bail!("SHA1 invalide pour {url}");
+            bail!("bad SHA1 for {url}");
         }
     }
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
     std::fs::write(path, &bytes)?;
-    serde_json::from_slice(&bytes).with_context(|| format!("JSON invalide : {url}"))
+    serde_json::from_slice(&bytes).with_context(|| format!("invalid JSON: {url}"))
 }

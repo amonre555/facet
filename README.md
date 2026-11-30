@@ -12,12 +12,16 @@ cargo run -p facet
 ```
 
 - **Instances** : autant que tu veux (Survie, Créatif moddé…), chacune avec sa version, son loader, ses mods, sa mémoire, ses mondes et son temps de jeu. Rangées dans `data/instances/<id>/`, la suppression passe par une corbeille.
-- **Accueil** : tes instances et les mods populaires pour la version de l'instance choisie.
+- **Jouer** : une bannière avec une scène voxel 3D (un astronaute qui part vers un trou noir), le gros bouton Jouer et le choix de l'instance ; en dessous, les actualités Minecraft (notes de version et snapshots de Mojang), lisibles dans l'app.
+- **Instances** : toutes tes instances, recherche, création, modification, duplication, corbeille.
 - **Mods** : recherche Modrinth en direct, tri, catégories, installation en un clic, liste des mods installés.
 - **Réglages** : compte, mémoire, versions, dossiers.
-- **Barre de lancement** et **console** toujours visibles en bas.
+- **Barre latérale** en icônes seules, avec les instances récentes et le journal.
+
+L'interface et les messages du launcher sont en anglais. Une instance Fabric démarre sans aucun mod : on ajoute seulement ceux qu'on veut.
 
 Code : `app/ui/` (HTML/CSS/JS), `app/src-tauri/src/main.rs` (Rust de la fenêtre), `src/` (le moteur du launcher).
+Scène et icônes voxel : `app/ui/voxel.js` (rendu 3D maison, sans librairie).
 Identité visuelle : `brand/` (logo vectoriel, icône ; `./brand/build.sh` regénère les images).
 En développement, l'app réutilise le dossier `data/` du projet.
 
@@ -46,7 +50,7 @@ cargo run --release -- launch 26.3
 cargo run --release -- offline 26.3 Steve  # test local, sans compte
 cargo run --release -- logout
 
-# Fabric + pack d'optimisation (Sodium, Lithium, FerriteCore, ImmediatelyFast, EntityCulling)
+# Fabric seul (aucun mod n'est ajouté d'office)
 cargo run --release -- offline 26.3 Steve --fabric
 # Fabric + tes propres mods (slugs Modrinth, dépendances ajoutées automatiquement)
 cargo run --release -- offline 26.3 Steve --mods sodium,iris
@@ -64,11 +68,8 @@ Tout est stocké dans `data/` (versions, librairies, assets partagés, Java de M
 - `src/mojang.rs` : formats JSON de Mojang et règles par OS
 - `src/download.rs` : téléchargements parallèles (64 à la fois) + vérification SHA1
 - `src/runtime.rs` : téléchargement du Java officiel de Mojang
+- `src/news.rs` : actualités (notes de version Java publiées par Mojang), avec cache hors connexion
 - `src/launch.rs` : construction de la commande `java` et lancement
 
 ## Prochaines étapes
-1. Connexion avec un compte Microsoft (codée, en attente de l'app Azure)
-2. ~~Fabric + mods d'optimisation~~ ✔
-3. ~~Interface graphique (Tauri)~~ ✔
-4. Instances configurables (nom, RAM, liste de mods enregistrée)
-5. Paquet installable (.app / .dmg) avec `cargo tauri build`
+Voir [docs/ROADMAP.md](docs/ROADMAP.md).

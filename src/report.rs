@@ -35,7 +35,7 @@ fn emit(e: Event) {
             }
             let _ = std::io::stdout().flush();
         }
-        Event::DeviceCode { url, code } => println!("\n  Ouvre {url} et entre le code : {code}\n"),
+        Event::DeviceCode { url, code } => println!("\n  Open {url} and enter the code: {code}\n"),
         Event::Started => {}
     }
 }

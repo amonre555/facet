@@ -9,8 +9,6 @@ use std::path::Path;
 
 const API: &str = "https://api.modrinth.com/v2";
 
-/// Le pack d'optimisation par défaut (côté client, compatibles entre eux).
-pub const PERF_PACK: &[&str] = &["sodium", "lithium", "ferrite-core", "immediatelyfast", "entityculling"];
 
 /// Fichier qui liste les mods posés par le launcher, pour ne jamais toucher à ceux que tu ajoutes à la main.
 const MANAGED: &str = ".launcher-managed.json";
@@ -52,7 +50,7 @@ async fn best_version(client: &reqwest::Client, project: &str, game: &str) -> Re
         .send()
         .await?
         .error_for_status()
-        .with_context(|| format!("mod introuvable sur Modrinth : {project}"))?
+        .with_context(|| format!("mod not found on Modrinth: {project}"))?
         .json()
         .await?;
     let idx = versions
@@ -62,7 +60,7 @@ async fn best_version(client: &reqwest::Client, project: &str, game: &str) -> Re
     versions
         .into_iter()
         .nth(idx)
-        .with_context(|| format!("« {project} » n'existe pas pour Fabric {game}"))
+        .with_context(|| format!("\"{project}\" is not available for Fabric {game}"))
 }
 
 pub async fn install(client: &reqwest::Client, mods_dir: &Path, game: &str, wanted: &[String]) -> Result<()> {
@@ -74,7 +72,7 @@ pub async fn install(client: &reqwest::Client, mods_dir: &Path, game: &str, want
         let v = match best_version(client, &project, game).await {
             Ok(v) => v,
             Err(e) => {
-                crate::report::log(format!("ignoré : {e:#}"));
+                crate::report::log(format!("skipped: {e:#}"));
                 continue;
             }
         };
@@ -85,7 +83,7 @@ pub async fn install(client: &reqwest::Client, mods_dir: &Path, game: &str, want
             .files
             .into_iter()
             .find(|f| f.primary)
-            .context("version Modrinth sans fichier")?;
+            .context("Modrinth version has no file")?;
         crate::report::log(format!("mod {} ({})", file.filename, v.version_number));
         for dep in v.dependencies {
             if dep.dependency_type == "required" {
@@ -178,7 +176,7 @@ pub async fn search(
         .send()
         .await?
         .error_for_status()
-        .context("Modrinth ne répond pas")?
+        .context("Modrinth is not responding")?
         .json()
         .await?;
     Ok(SearchResult { hits: resp.hits, total: resp.total_hits })

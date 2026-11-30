@@ -37,16 +37,16 @@ async fn main() -> Result<()> {
     match args.first().map(String::as_str) {
         Some("list") => {
             let list = launcher::versions().await?;
-            println!("Dernière release : {}", list.latest_release);
-            println!("Dernier snapshot : {}\n", list.latest_snapshot);
+            println!("Latest release: {}", list.latest_release);
+            println!("Latest snapshot: {}\n", list.latest_snapshot);
             for v in list.versions.iter().filter(|v| v.kind == "release").take(20) {
                 println!("  {}", v.id);
             }
         }
-        Some("login") => println!("Connecté en tant que {} ✔", launcher::login().await?),
+        Some("login") => println!("Signed in as {} ✔", launcher::login().await?),
         Some("logout") => {
             launcher::logout();
-            println!("Déconnecté.");
+            println!("Signed out.");
         }
         Some(cmd @ ("launch" | "offline")) => {
             launcher::play(PlayOptions {
@@ -56,12 +56,12 @@ async fn main() -> Result<()> {
                 ram_mb,
                 instance: None,
                 offline_name: (cmd == "offline")
-                    .then(|| args.get(2).cloned().unwrap_or("Joueur".into())),
+                    .then(|| args.get(2).cloned().unwrap_or("Player".into())),
             })
             .await?;
         }
         _ => println!(
-            "Usage :\n  launcher list\n  launcher login\n  launcher logout\n  launcher launch [version]\n  launcher offline [version] [pseudo]\n\nOptions de launch/offline :\n  --fabric           Fabric + pack d'optimisation (Sodium, Lithium…)\n  --mods a,b,c       Fabric + ces mods Modrinth (slugs)\n  --ram 4096         Mémoire max du jeu en Mo"
+            "Usage:\n  launcher list\n  launcher login\n  launcher logout\n  launcher launch [version]\n  launcher offline [version] [username]\n\nlaunch/offline options:\n  --fabric           Fabric, without mods\n  --mods a,b,c       Fabric + these Modrinth mods (slugs)\n  --ram 4096         Max game memory in MB"
         ),
     }
     Ok(())

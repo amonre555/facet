@@ -98,7 +98,7 @@ async fn ms_device_login(client: &reqwest::Client, client_id: &str) -> Result<Ms
         .send()
         .await?
         .error_for_status()
-        .context("Microsoft a refusé la demande (client ID correct ? « public client flows » activé ?)")?
+        .context("Microsoft rejected the request (correct client ID? \"public client flows\" enabled?)")?
         .json()
         .await?;
 
@@ -124,12 +124,12 @@ async fn ms_device_login(client: &reqwest::Client, client_id: &str) -> Result<Ms
             None => return Ok(serde_json::from_value(resp)?),
             Some("authorization_pending") => {}
             Some("slow_down") => interval += 5,
-            Some("authorization_declined") => bail!("connexion refusée"),
-            Some("expired_token") => bail!("le code a expiré, relance `login`"),
-            Some(e) => bail!("erreur Microsoft : {e} ({})", resp["error_description"]),
+            Some("authorization_declined") => bail!("sign-in declined"),
+            Some("expired_token") => bail!("the code expired, please sign in again"),
+            Some(e) => bail!("Microsoft error: {e} ({})", resp["error_description"]),
         }
     }
-    bail!("le code a expiré, relance `login`")
+    bail!("the code expired, please sign in again")
 }
 
 async fn ms_refresh(client: &reqwest::Client, client_id: &str, refresh_token: &str) -> Result<MsToken> {
@@ -144,7 +144,7 @@ async fn ms_refresh(client: &reqwest::Client, client_id: &str, refresh_token: &s
         .send()
         .await?
         .error_for_status()
-        .context("session expirée, relance `login`")?
+        .context("session expired, please sign in again")?
         .json()
         .await
         .map_err(Into::into)
@@ -168,11 +168,11 @@ async fn minecraft_from_ms(client: &reqwest::Client, ms: MsToken) -> Result<Save
         .send()
         .await?
         .error_for_status()
-        .context("Xbox Live a refusé la connexion")?
+        .context("Xbox Live rejected the sign-in")?
         .json()
         .await?;
-    let xbl_token = xbl["Token"].as_str().context("réponse Xbox Live invalide")?;
-    let uhs = xbl["DisplayClaims"]["xui"][0]["uhs"].as_str().context("uhs manquant")?;
+    let xbl_token = xbl["Token"].as_str().context("invalid Xbox Live response")?;
+    let uhs = xbl["DisplayClaims"]["xui"][0]["uhs"].as_str().context("missing uhs")?;
 
     // XSTS
     let resp = client
@@ -188,15 +188,15 @@ async fn minecraft_from_ms(client: &reqwest::Client, ms: MsToken) -> Result<Save
     let xsts: Value = resp.json().await?;
     if !status.is_success() {
         let msg = match xsts["XErr"].as_u64() {
-            Some(2148916233) => "ce compte Microsoft n'a pas de profil Xbox (crée-en un sur xbox.com)",
+            Some(2148916233) => "this Microsoft account has no Xbox profile (create one on xbox.com)",
             Some(2148916235) => "Xbox Live n'est pas disponible dans ton pays",
-            Some(2148916236 | 2148916237) => "vérification d'âge requise sur xbox.com",
-            Some(2148916238) => "compte enfant : un adulte doit l'ajouter à une famille Microsoft",
-            _ => "XSTS a refusé la connexion",
+            Some(2148916236 | 2148916237) => "age verification required on xbox.com",
+            Some(2148916238) => "child account: an adult must add it to a Microsoft family",
+            _ => "XSTS rejected the sign-in",
         };
         bail!("{msg} ({xsts})");
     }
-    let xsts_token = xsts["Token"].as_str().context("réponse XSTS invalide")?;
+    let xsts_token = xsts["Token"].as_str().context("invalid XSTS response")?;
     let xuid = xsts["DisplayClaims"]["xui"][0]["xid"].as_str().unwrap_or("0").to_string();
 
     // Minecraft
@@ -212,20 +212,20 @@ async fn minecraft_from_ms(client: &reqwest::Client, ms: MsToken) -> Result<Save
         );
     }
     let mc: Value = resp.error_for_status()?.json().await?;
-    let mc_token = mc["access_token"].as_str().context("jeton Minecraft manquant")?.to_string();
+    let mc_token = mc["access_token"].as_str().context("missing Minecraft token")?.to_string();
     let expires_in = mc["expires_in"].as_u64().unwrap_or(86400);
 
     // Profil (404 = le compte ne possède pas Minecraft Java)
     let resp = client.get(MC_PROFILE).bearer_auth(&mc_token).send().await?;
     if resp.status() == reqwest::StatusCode::NOT_FOUND {
-        bail!("ce compte ne possède pas Minecraft: Java Edition");
+        bail!("this account does not own Minecraft: Java Edition");
     }
     let profile: Value = resp.error_for_status()?.json().await?;
 
     Ok(Saved {
         refresh_token: ms.refresh_token,
-        name: profile["name"].as_str().context("pseudo manquant")?.into(),
-        uuid: profile["id"].as_str().context("UUID manquant")?.into(),
+        name: profile["name"].as_str().context("missing username")?.into(),
+        uuid: profile["id"].as_str().context("missing UUID")?.into(),
         xuid,
         mc_token,
         mc_expires_at: now() + expires_in,
@@ -252,7 +252,7 @@ fn save(path: &Path, saved: &Saved) -> Result<()> {
 
 pub async fn login(client: &reqwest::Client, client_id: &str, path: &Path) -> Result<Account> {
     let ms = ms_device_login(client, client_id).await?;
-    crate::report::log("Connecté à Microsoft, connexion à Minecraft…");
+    crate::report::log("Signed in to Microsoft, connecting to Minecraft…");
     let saved = minecraft_from_ms(client, ms).await?;
     save(path, &saved)?;
     Ok((&saved).into())
@@ -267,15 +267,25 @@ pub fn saved_name(path: &Path) -> Option<String> {
 /// Compte enregistré, rafraîchi si le jeton Minecraft a expiré. `None` si jamais connecté.
 pub async fn current(client: &reqwest::Client, client_id: &str, path: &Path) -> Result<Option<Account>> {
     let Ok(bytes) = std::fs::read(path) else { return Ok(None) };
-    let saved: Saved = serde_json::from_slice(&bytes).context("account.json illisible, relance `login`")?;
+    let saved: Saved = serde_json::from_slice(&bytes).context("account.json is unreadable, please sign in again")?;
     if saved.mc_expires_at > now() + 300 {
         return Ok(Some((&saved).into()));
     }
-    crate::report::log("Rafraîchissement de la session…");
+    crate::report::log("Refreshing session…");
     let ms = ms_refresh(client, client_id, &saved.refresh_token).await?;
     let fresh = minecraft_from_ms(client, ms).await?;
     save(path, &fresh)?;
     Ok(Some((&fresh).into()))
+}
+
+/// Skin actif du compte : adresse de la texture et modèle fin (« slim », bras de 3 pixels).
+pub async fn active_skin(client: &reqwest::Client, token: &str) -> Result<Option<(String, bool)>> {
+    let profile: Value = client.get(MC_PROFILE).bearer_auth(token).send().await?.error_for_status()?.json().await?;
+    let skin = profile["skins"].as_array().and_then(|list| list.iter().find(|k| k["state"] == "ACTIVE"));
+    Ok(skin.and_then(|k| {
+        let url = k["url"].as_str()?.replacen("http://", "https://", 1);
+        Some((url, k["variant"].as_str() == Some("SLIM")))
+    }))
 }
 
 fn open_browser(url: &str) -> std::io::Result<std::process::Child> {

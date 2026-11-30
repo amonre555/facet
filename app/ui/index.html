@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,14 +7,17 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <!-- Icônes SVG réutilisées partout (trait simple, style « outline ») -->
+  <!-- Icônes SVG. Celles de la barre latérale (r-*) suivent le logo : formes géométriques simples, un seul trait. -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="r-play" viewBox="0 0 24 24"><path d="M7.5 5.2v13.6L18.6 12z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+    <symbol id="r-instances" viewBox="0 0 24 24"><path d="M12 3.8 19.5 8 12 12.2 4.5 8z M4.5 12 12 16.2 19.5 12 M4.5 16 12 20.2 19.5 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="r-mods" viewBox="0 0 24 24"><path d="M12 3.5 19.4 7.75v8.5L12 20.5l-7.4-4.25v-8.5z M4.6 7.75 12 12l7.4-4.25 M12 12v8.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+    <symbol id="r-settings" viewBox="0 0 24 24"><path d="M12 3.5 19.4 7.75v8.5L12 20.5l-7.4-4.25v-8.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+    <symbol id="r-log" viewBox="0 0 24 24"><rect x="3.8" y="5" width="16.4" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m7.8 10 2.6 2.2-2.6 2.2M12.6 15h3.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></symbol>
-    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 10v9.5h5v-6h3v6h5V10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol>
-    <symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M9 4.5a2 2 0 1 1 4 0V6h4.5v4.5H19a2 2 0 1 1 0 4h-1.5V19H13v-1.5a2 2 0 1 0-4 0V19H4.5v-4.5H6a2 2 0 1 0 0-4H4.5V6H9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
-    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.8v2.4M12 18.8v2.4M21.2 12h-2.4M5.2 12H2.8M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7M18.5 18.5l-1.7-1.7M7.2 7.2 5.5 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M12 3.5 19.4 7.75v8.5L12 20.5l-7.4-4.25v-8.5z M4.6 7.75 12 12l7.4-4.25 M12 12v8.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 6.5h6l2 2h9v10h-17z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
-    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m7 9.5 3 2.5-3 2.5M12.5 15h4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m15 15 5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
@@ -24,34 +27,44 @@
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
     <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="18" cy="12" r="1.6" fill="currentColor"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5.5 12.5 4 4 9-9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4.5 19.5h4l10-10a2.1 2.1 0 0 0-4-4l-10 10z M13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11m0-11-11 11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 19.5c1-3.5 3.8-5 7-5s6 1.5 7 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9.5 3.5v3m5-3v3m-5 11v3m5-3v3m-11-11h3m-3 5h3m11-5h3m-3 5h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12 3.5 19.4 7.75v8.5L12 20.5l-7.4-4.25v-8.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3.8 19.5 8 12 12.2 4.5 8z M4.5 12 12 16.2 19.5 12 M4.5 16 12 20.2 19.5 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol>
   </svg>
+
+  <!-- ========== Barre latérale : icônes seules (le nom apparaît au survol) ========== -->
+  <aside class="rail">
+    <img src="assets/mark.svg" alt="Facet" class="rail-logo">
+    <nav class="rail-nav" aria-label="Navigation">
+      <button class="rail-item" data-page="home" title="Play" aria-label="Play"><svg><use href="#r-play"/></svg></button>
+      <button class="rail-item" data-page="instances" title="Instances" aria-label="Instances"><svg><use href="#r-instances"/></svg></button>
+      <button class="rail-item" data-page="mods" title="Mods" aria-label="Mods"><svg><use href="#r-mods"/></svg></button>
+      <button class="rail-item" data-page="settings" title="Settings" aria-label="Settings"><svg><use href="#r-settings"/></svg></button>
+    </nav>
+    <div class="grow"></div>
+    <div class="rail-recent" id="side-instances"></div>
+    <button class="rail-item" id="console-toggle" title="Log" aria-label="Log"><svg><use href="#r-log"/></svg><i class="dot" id="console-dot"></i></button>
+  </aside>
 
   <!-- ========== Barre du haut ========== -->
   <header class="topbar">
-    <div class="brand">
-      <img src="assets/mark.svg" alt="" class="brand-icon">
+    <div class="top-title">
       <strong>Facet</strong>
       <span class="version">0.1</span>
-      <span class="online-dot" title="Connecté à Internet"></span>
+      <span class="online-dot" title="Online"></span>
     </div>
-
-    <div class="instance-pill">
-      <img id="pill-icon" alt="">
-      <span id="pill-name">Mon instance</span>
-      <span class="pill-sep"></span>
-      <button class="icon-btn" id="pill-play" title="Jouer"><svg><use href="#i-play"/></svg></button>
-      <button class="icon-btn" data-goto="settings" title="Réglages"><svg><use href="#i-gear"/></svg></button>
-    </div>
-
     <div class="top-right">
-      <button class="search-btn" id="quick-search" title="Rechercher un mod">
-        <svg><use href="#i-search"/></svg>
-        <kbd id="search-kbd">⌘ K</kbd>
-      </button>
+      <button class="gem small js-play" id="dock-play" title="Play"><svg><use href="#i-play"/></svg><span class="js-play-label">PLAY</span></button>
       <div class="account">
         <button class="account-chip" id="account-chip">
           <img id="chip-avatar" alt="">
-          <span id="chip-name">Joueur</span>
+          <span class="account-text">
+            <strong id="chip-name">Player</strong>
+            <small id="chip-kind">Offline</small>
+          </span>
           <svg class="chev"><use href="#i-chevron"/></svg>
         </button>
         <div class="menu" id="account-menu" hidden>
@@ -59,177 +72,237 @@
             <strong id="menu-name"></strong>
             <small id="menu-kind"></small>
           </div>
-          <button id="menu-login">Se connecter avec Microsoft</button>
-          <button id="menu-logout" hidden>Se déconnecter</button>
-          <button data-goto="settings">Réglages du compte</button>
+          <button id="menu-login">Sign in with Microsoft</button>
+          <button id="menu-logout" hidden>Sign out</button>
+          <button data-goto="settings">Account settings</button>
         </div>
       </div>
     </div>
   </header>
 
-  <!-- ========== Barre latérale ========== -->
-  <nav class="sidebar" aria-label="Navigation">
-    <button class="side-avatar" data-goto="settings" title="Compte"><img id="side-avatar" alt=""></button>
-    <button class="nav" data-page="home" title="Accueil"><svg><use href="#i-play"/></svg></button>
-    <button class="nav" data-page="mods" title="Mods"><svg><use href="#i-puzzle"/></svg></button>
-    <button class="nav" data-page="settings" title="Réglages"><svg><use href="#i-gear"/></svg></button>
-    <div class="grow"></div>
-    <div class="side-instances" id="side-instances"></div>
-    <button class="nav" id="side-folder" title="Ouvrir le dossier du jeu"><svg><use href="#i-folder"/></svg></button>
-  </nav>
-
   <!-- ========== Contenu ========== -->
   <main class="main">
-    <div class="pages">
-      <!-- Accueil -->
-      <section class="page" id="page-home">
-        <div class="section-head">
-          <h2>Instances</h2>
-          <button class="link" id="new-instance-link">+ Nouvelle instance</button>
-        </div>
-        <div class="instance-grid" id="instance-grid"></div>
+    <div class="pages" id="pages">
 
-        <div class="section-head">
-          <h2>Mods populaires pour <span id="popular-version"></span></h2>
-          <button class="link" data-goto="mods">Tout voir</button>
+      <!-- Play : bienvenue, bannière + dernières instances à gauche, actualités en tuiles à droite -->
+      <section class="page wide" id="page-home">
+        <h1 class="welcome">Welcome back, <img id="welcome-avatar" alt=""> <span><span id="welcome-name">Player</span>!</span></h1>
+
+        <div class="home">
+          <div class="home-main">
+            <div class="hero">
+              <div class="hero-bg" aria-hidden="true"></div>
+              <div class="player">
+                <span class="name-tag" id="hero-name">Player</span>
+                <canvas id="player-3d" title="Click to wave"></canvas>
+              </div>
+              <div class="launch">
+                <button class="gem big js-play" id="play"><span class="js-play-label">PLAY</span></button>
+                <div class="picker">
+                  <button class="inst-picker" id="inst-picker">
+                    <img id="picker-icon" alt="">
+                    <span>
+                      <strong id="picker-name"></strong>
+                      <small id="picker-meta"></small>
+                    </span>
+                    <svg class="chev"><use href="#i-chevron"/></svg>
+                  </button>
+                  <div class="inst-menu" id="inst-menu" hidden></div>
+                </div>
+                <div class="launch-status">
+                  <span class="console-status" id="status"></span>
+                  <div class="status-progress"><i id="status-progress"></i></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="section-head">
+              <h2 class="with-icon"><span class="head-icon"><svg><use href="#i-clock"/></svg></span>Last played</h2>
+              <button class="link" data-goto="instances">See all</button>
+            </div>
+            <div class="recent-list" id="recent-list"></div>
+
+            <div class="home-actions">
+              <button class="btn btn-facet" data-goto="instances"><svg><use href="#i-layers"/></svg>Manage instances</button>
+              <button class="btn btn-big" data-goto="mods"><svg><use href="#i-plus"/></svg>Add mods</button>
+            </div>
+          </div>
+
+          <aside class="home-side">
+            <div class="brand-tile">
+              <!-- le cristal du logo, animé : une lumière fait le tour des facettes, un éclat passe sur la table -->
+              <svg class="crystal" viewBox="0 0 64 64" aria-hidden="true">
+                <defs>
+                  <linearGradient id="glint" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+                    <stop offset=".5" stop-color="#fff" stop-opacity=".95"/>
+                    <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+                  </linearGradient>
+                  <clipPath id="table-clip"><path d="M32 22 L40.7 27 L40.7 37 L32 42 L23.3 37 L23.3 27Z"/></clipPath>
+                </defs>
+                <g class="crystal-body">
+                  <path d="M32 32 L32 8 L52.8 20Z" fill="#AFA9EC"/>
+                  <path d="M32 32 L52.8 20 L52.8 44Z" fill="#7F77DD"/>
+                  <path d="M32 32 L52.8 44 L32 56Z" fill="#3C3489"/>
+                  <path d="M32 32 L32 56 L11.2 44Z" fill="#534AB7"/>
+                  <path d="M32 32 L11.2 44 L11.2 20Z" fill="#7F77DD"/>
+                  <path d="M32 32 L11.2 20 L32 8Z" fill="#C4BEF4"/>
+                  <path class="shine" style="--i:0" d="M32 32 L32 8 L52.8 20Z"/>
+                  <path class="shine" style="--i:1" d="M32 32 L52.8 20 L52.8 44Z"/>
+                  <path class="shine" style="--i:2" d="M32 32 L52.8 44 L32 56Z"/>
+                  <path class="shine" style="--i:3" d="M32 32 L32 56 L11.2 44Z"/>
+                  <path class="shine" style="--i:4" d="M32 32 L11.2 44 L11.2 20Z"/>
+                  <path class="shine" style="--i:5" d="M32 32 L11.2 20 L32 8Z"/>
+                  <path d="M32 22 L40.7 27 L40.7 37 L32 42 L23.3 37 L23.3 27Z" fill="#F1EFFF"/>
+                  <g clip-path="url(#table-clip)"><rect class="glint" x="-10" y="14" width="10" height="36" fill="url(#glint)" transform="skewX(-20)"/></g>
+                </g>
+                <path class="sparkle" d="M52 6 Q53 10 57 11 Q53 12 52 16 Q51 12 47 11 Q51 10 52 6Z" fill="#fff"/>
+                <path class="sparkle s2" d="M10 46 Q10.6 48.4 13 49 Q10.6 49.6 10 52 Q9.4 49.6 7 49 Q9.4 48.4 10 46Z" fill="#fff"/>
+              </svg>
+              <div>
+                <strong>Facet</strong>
+                <small>Your crystal-clear launcher</small>
+              </div>
+            </div>
+            <div class="section-head">
+              <h2 class="with-icon"><span class="head-icon"><svg><use href="#i-layers"/></svg></span>Minecraft news</h2>
+            </div>
+            <div class="news" id="news"></div>
+          </aside>
         </div>
-        <div class="popular" id="popular"></div>
+      </section>
+
+      <!-- Instances -->
+      <section class="page" id="page-instances" hidden>
+        <div class="toolbar">
+          <div class="search">
+            <svg><use href="#i-search"/></svg>
+            <input id="inst-search" type="search" placeholder="Search instances…" spellcheck="false" autocomplete="off">
+          </div>
+          <button class="btn btn-light" id="new-instance-link"><svg><use href="#i-plus"/></svg>Create</button>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h2>My instances <span class="count-pill" id="inst-count"></span></h2>
+          </div>
+          <div class="instance-grid" id="instance-grid"></div>
+        </div>
       </section>
 
       <!-- Mods -->
       <section class="page" id="page-mods" hidden>
-        <div class="section-head">
-          <h2>Mods de <span id="mods-instance"></span></h2>
-        </div>
-        <div class="mods-toolbar">
+        <div class="toolbar">
+          <div class="segmented" role="tablist">
+            <button data-view="discover" role="tab">Discover</button>
+            <button data-view="installed" role="tab">Installed <span class="count" id="installed-count"></span></button>
+          </div>
           <div class="search">
             <svg><use href="#i-search"/></svg>
-            <input id="mod-search" type="search" placeholder="Rechercher un mod sur Modrinth…" spellcheck="false" autocomplete="off">
+            <input id="mod-search" type="search" placeholder="Search mods on Modrinth…" spellcheck="false" autocomplete="off">
           </div>
-          <select id="mod-sort" aria-label="Trier par">
-            <option value="relevance">Pertinence</option>
-            <option value="downloads">Plus téléchargés</option>
-            <option value="follows">Plus suivis</option>
-            <option value="updated">Mis à jour</option>
-            <option value="newest">Nouveautés</option>
+          <select id="mod-sort" aria-label="Sort by">
+            <option value="relevance">Relevance</option>
+            <option value="downloads">Most downloaded</option>
+            <option value="follows">Most followed</option>
+            <option value="updated">Recently updated</option>
+            <option value="newest">Newest</option>
           </select>
-          <div class="segmented" role="tablist">
-            <button data-view="discover" role="tab">Découvrir</button>
-            <button data-view="installed" role="tab">Installés <span class="count" id="installed-count"></span></button>
-          </div>
+        </div>
+        <div class="mods-for">
+          <span class="muted">Instance:</span> <strong id="mods-instance"></strong>
+          <span class="muted small" id="results-info"></span>
         </div>
         <div class="banner" id="vanilla-banner" hidden>
-          <span>Les mods ne fonctionnent qu'avec <strong>Fabric</strong>. Cette instance est en Vanilla.</span>
-          <button class="btn btn-light small" id="switch-fabric">Passer en Fabric</button>
+          <span>Mods only work with <strong>Fabric</strong>. This instance uses Vanilla.</span>
+          <button class="btn small btn-light" id="switch-fabric">Switch to Fabric</button>
         </div>
         <div class="chips" id="categories"></div>
-        <p class="muted small" id="results-info"></p>
         <div class="mod-list" id="mod-grid"></div>
-        <div class="more"><button class="btn" id="load-more" hidden>Voir plus</button></div>
+        <div class="more"><button class="btn" id="load-more" hidden>Load more</button></div>
       </section>
 
-      <!-- Réglages -->
-      <section class="page" id="page-settings" hidden>
-        <div class="settings">
-          <div class="panel">
-            <h3>Compte</h3>
-            <div class="account-row">
-              <img id="settings-avatar" class="big-avatar" alt="">
-              <div id="account-offline" class="grow">
-                <label for="pseudo">Pseudo hors-ligne</label>
-                <input id="pseudo" maxlength="16" spellcheck="false" autocomplete="off">
-                <p class="muted small">Solo uniquement, pas de serveurs en ligne.</p>
-              </div>
-              <div id="account-ms" class="grow" hidden>
-                <strong id="ms-name"></strong>
-                <p class="muted small">Compte Microsoft connecté</p>
-              </div>
+      <!-- Settings -->
+      <section class="page narrow" id="page-settings" hidden>
+        <div class="card">
+          <div class="card-head"><span class="card-icon"><svg><use href="#i-user"/></svg></span><h2>Account</h2></div>
+          <div class="account-row">
+            <img id="settings-avatar" class="big-avatar" alt="">
+            <div id="account-offline" class="grow">
+              <label for="pseudo">Offline username</label>
+              <input id="pseudo" maxlength="16" spellcheck="false" autocomplete="off">
+              <p class="muted small">Singleplayer only, no online servers.</p>
             </div>
-            <div class="row">
-              <button class="btn btn-light small" id="login">Se connecter avec Microsoft</button>
-              <button class="btn small" id="logout" hidden>Se déconnecter</button>
+            <div id="account-ms" class="grow" hidden>
+              <strong id="ms-name"></strong>
+              <p class="muted small">Microsoft account signed in</p>
             </div>
+            <button class="btn btn-light small" id="login">Sign in with Microsoft</button>
+            <button class="btn small" id="logout" hidden>Sign out</button>
           </div>
+        </div>
 
-          <div class="panel">
-            <h3>Mémoire par défaut</h3>
-            <div class="ram-head"><strong id="ram-value"></strong><span class="muted small" id="ram-max"></span></div>
-            <input type="range" id="ram" min="1024" step="512" aria-label="Mémoire allouée">
-            <div class="row" id="ram-presets"></div>
-            <p class="muted small">Utilisée par les instances qui n'ont pas leur propre réglage. 4 Go suffisent la plupart du temps, 6 à 8 Go pour beaucoup de mods ou des shaders.</p>
+        <div class="card">
+          <div class="card-head"><span class="card-icon"><svg><use href="#i-chip"/></svg></span><h2>Memory</h2><span class="pill" id="ram-value"></span></div>
+          <input type="range" id="ram" min="1024" step="512" aria-label="Allocated memory">
+          <div class="row"><div class="row" id="ram-presets"></div><div class="grow"></div><span class="muted small" id="ram-max"></span></div>
+          <p class="muted small">Default for instances without their own setting. 4 GB is usually enough, 6 to 8 GB for lots of mods or shaders. Java is downloaded automatically (Mojang's official runtime).</p>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span class="card-icon"><svg><use href="#i-layers"/></svg></span><h2>Versions</h2></div>
+          <label class="switch-row">
+            <span>Show snapshots<small>Weekly test versions published by Mojang.</small></span>
+            <input type="checkbox" id="snapshots" class="switch">
+          </label>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span class="card-icon"><svg><use href="#i-folder"/></svg></span><h2>Folders</h2></div>
+          <div class="row">
+            <button class="btn small" id="open-instance">Instance folder</button>
+            <button class="btn small" id="open-trash">Trash</button>
+            <button class="btn small" id="open-data">All data</button>
           </div>
+        </div>
 
-          <div class="panel">
-            <h3>Versions</h3>
-            <label class="check"><input type="checkbox" id="snapshots"> Afficher les snapshots dans la liste des versions</label>
-          </div>
-
-          <div class="panel">
-            <h3>Dossiers</h3>
-            <div class="row">
-              <button class="btn small" id="open-instance">Dossier de l'instance</button>
-              <button class="btn small" id="open-trash">Corbeille</button>
-              <button class="btn small" id="open-data">Toutes les données</button>
-            </div>
-          </div>
-
-          <div class="panel about">
-            <img src="assets/mark.svg" alt="" class="about-icon">
-            <div>
-              <strong>Facet 0.1</strong>
-              <p class="muted small">Fait maison en Rust et Tauri · <span id="repo-link">github.com/amonre555/facet</span></p>
-              <p class="muted small">Facet n'est pas un produit officiel Minecraft et n'est ni approuvé ni associé à Mojang ou Microsoft.</p>
-            </div>
+        <div class="card about">
+          <img src="assets/mark.svg" alt="" class="about-icon">
+          <div>
+            <strong>Facet 0.1</strong>
+            <p class="muted small">Homemade with Rust and Tauri · <span id="repo-link">github.com/amonre555/facet</span></p>
+            <p class="muted small">Facet is not an official Minecraft product and is not approved by or associated with Mojang or Microsoft.</p>
           </div>
         </div>
       </section>
     </div>
 
-    <!-- ========== Barre de l'instance sélectionnée ========== -->
-    <section class="launchbar" id="launchbar">
-      <div class="launchbar-bg" id="launchbar-bg"></div>
-      <img class="launchbar-icon" id="launch-icon" alt="">
-      <div class="launchbar-info">
-        <strong id="launch-name">Mon instance</strong>
-        <div class="row tight">
-          <label class="dropdown" title="Mode">
-            <select id="loader" aria-label="Mode">
-              <option value="fabric">Fabric</option>
-              <option value="vanilla">Vanilla</option>
-            </select>
-            <svg><use href="#i-chevron"/></svg>
-          </label>
-          <label class="dropdown" title="Version">
-            <select id="version" aria-label="Version du jeu"></select>
-            <svg><use href="#i-chevron"/></svg>
-          </label>
-        </div>
-      </div>
-      <div class="grow"></div>
-      <div class="launchbar-actions">
-        <button class="btn" data-goto="mods">Mods</button>
-        <button class="btn" id="open-console">Journal</button>
-        <button class="btn" id="launch-folder">Dossier</button>
-        <button class="btn" data-goto="settings">Réglages</button>
-      </div>
-      <button class="play" id="play"><span id="play-label">JOUER</span></button>
-    </section>
-
-    <!-- ========== Console ========== -->
+    <!-- ========== Journal (tiroir) ========== -->
     <section class="console" id="console">
-      <header class="console-head" id="console-toggle">
-        <span class="dot" id="console-dot"></span>
-        <strong>Console</strong>
+      <header class="console-head">
+        <strong>Log</strong>
         <span class="muted" id="console-count">0</span>
-        <span class="console-status muted" id="status">Prêt</span>
         <div class="grow"></div>
-        <button class="icon-btn" id="console-clear" title="Effacer"><svg><use href="#i-trash"/></svg></button>
-        <button class="icon-btn" id="console-copy" title="Copier"><svg><use href="#i-copy"/></svg></button>
-        <button class="icon-btn boxed" id="console-expand" title="Afficher"><svg class="flip"><use href="#i-chevron"/></svg></button>
+        <button class="icon-btn" id="console-clear" title="Clear"><svg><use href="#i-trash"/></svg></button>
+        <button class="icon-btn" id="console-copy" title="Copy"><svg><use href="#i-copy"/></svg></button>
+        <button class="icon-btn" id="console-close" title="Close"><svg><use href="#i-x"/></svg></button>
       </header>
-      <pre class="console-body" id="log" hidden></pre>
+      <pre class="console-body" id="log"></pre>
     </section>
   </main>
+
+  <!-- Lecture d'une actualité -->
+  <div class="modal" id="news-modal" hidden>
+    <article class="reader">
+      <button class="icon-btn reader-close" id="news-close" title="Close"><svg><use href="#i-x"/></svg></button>
+      <img id="news-image" alt="">
+      <div class="reader-body">
+        <span class="tag" id="news-tag"></span>
+        <h1 id="news-title"></h1>
+        <p class="muted small" id="news-date"></p>
+        <div class="reader-text" id="news-text"></div>
+      </div>
+    </article>
+  </div>
 
   <div class="toast" id="toast" hidden></div>
 
@@ -238,37 +311,29 @@
     <form class="dialog form" id="edit-form">
       <div class="edit-head">
         <img id="edit-icon" alt="">
-        <h3 id="edit-title">Nouvelle instance</h3>
+        <h3 id="edit-title">New instance</h3>
       </div>
-      <label>Nom
-        <input id="edit-name" maxlength="40" placeholder="Survie avec les potes" autocomplete="off" spellcheck="false" required>
+      <label>Name
+        <input id="edit-name" maxlength="40" placeholder="Survival with friends" autocomplete="off" spellcheck="false" required>
       </label>
       <div class="two">
         <label>Version
           <select id="edit-version"></select>
         </label>
-        <label>Mode
+        <label>Loader
           <select id="edit-loader">
-            <option value="fabric">Fabric (mods)</option>
+            <option value="fabric">Fabric</option>
             <option value="vanilla">Vanilla</option>
           </select>
         </label>
       </div>
-      <div class="two">
-        <label id="edit-mods-label">Mods de départ
-          <select id="edit-mods">
-            <option value="perf">Pack d'optimisation</option>
-            <option value="none">Aucun mod</option>
-          </select>
-        </label>
-        <label>Mémoire
-          <select id="edit-ram"></select>
-        </label>
-      </div>
+      <label>Memory
+        <select id="edit-ram"></select>
+      </label>
       <p class="error small" id="edit-error" hidden></p>
       <div class="dialog-actions">
-        <button type="button" class="btn" id="edit-cancel">Annuler</button>
-        <button type="submit" class="btn btn-light" id="edit-submit">Créer</button>
+        <button type="button" class="btn" id="edit-cancel">Cancel</button>
+        <button type="submit" class="btn btn-light" id="edit-submit">Create</button>
       </div>
     </form>
   </div>
@@ -276,35 +341,38 @@
   <!-- Confirmation de suppression -->
   <div class="modal" id="delete-modal" hidden>
     <div class="dialog">
-      <h3>Supprimer « <span id="delete-name"></span> » ?</h3>
-      <p class="muted">Ses mondes, réglages et mods iront dans la corbeille de Facet. Tu pourras les récupérer depuis Réglages → Dossiers → Corbeille.</p>
+      <h3>Delete "<span id="delete-name"></span>"?</h3>
+      <p class="muted">Its worlds, settings and mods go to Facet's trash. You can get them back from Settings → Folders → Trash.</p>
       <div class="dialog-actions">
-        <button class="btn" id="delete-cancel">Annuler</button>
-        <button class="btn btn-danger" id="delete-confirm">Supprimer</button>
+        <button class="btn" id="delete-cancel">Cancel</button>
+        <button class="btn btn-danger" id="delete-confirm">Delete</button>
       </div>
     </div>
   </div>
 
   <div class="card-menu" id="card-menu" hidden>
-    <button data-act="play">Jouer</button>
-    <button data-act="edit">Modifier</button>
-    <button data-act="duplicate">Dupliquer</button>
-    <button data-act="folder">Ouvrir le dossier</button>
-    <button data-act="delete" class="danger">Supprimer</button>
+    <button data-act="play">Play</button>
+    <button data-act="edit">Edit</button>
+    <button data-act="duplicate">Duplicate</button>
+    <button data-act="folder">Open folder</button>
+    <button data-act="delete" class="danger">Delete</button>
   </div>
 
   <div class="modal" id="login-modal" hidden>
     <div class="dialog">
-      <h3>Connexion Microsoft</h3>
-      <p class="muted">Une page s'est ouverte dans ton navigateur. Entre ce code :</p>
+      <h3>Microsoft sign-in</h3>
+      <p class="muted">A page opened in your browser. Enter this code:</p>
       <div class="code" id="login-code">…</div>
       <p class="muted small" id="login-url"></p>
       <p class="error small" id="login-error" hidden></p>
-      <button class="btn small" id="login-close">Fermer</button>
+      <button class="btn small" id="login-close">Close</button>
     </div>
   </div>
 
-  <script src="pixel.js"></script>
+  <script src="vendor/skinview3d.bundle.js"></script>
+  <script src="voxel.js"></script>
+  <script src="skin.js"></script>
+  <script src="select.js"></script>
   <script src="main.js"></script>
 </body>
 </html>

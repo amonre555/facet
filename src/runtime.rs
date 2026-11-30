@@ -58,7 +58,7 @@ fn platform() -> Result<&'static str> {
         ("windows", _) => "windows-x86",
         ("linux", "x86") => "linux-i386",
         ("linux", _) => "linux",
-        (os, arch) => bail!("plateforme non supportée : {os}/{arch}"),
+        (os, arch) => bail!("unsupported platform: {os}/{arch}"),
     })
 }
 
@@ -76,7 +76,7 @@ pub async fn ensure(client: &reqwest::Client, root: &Path, component: &str) -> R
         .get(platform)
         .and_then(|p| p.get(component))
         .and_then(|v| v.first())
-        .with_context(|| format!("aucun Java « {component} » pour {platform}"))?;
+        .with_context(|| format!("no Java \"{component}\" for {platform}"))?;
 
     let dir = root.join("runtimes").join(component);
     let manifest: RuntimeManifest = fetch_json_cached(

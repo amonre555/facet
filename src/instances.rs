@@ -43,7 +43,7 @@ fn check_id(id: &str) -> Result<()> {
         && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
         && !id.starts_with('.');
     if !ok {
-        bail!("identifiant d'instance invalide : {id}");
+        bail!("invalid instance id: {id}");
     }
     Ok(())
 }
@@ -79,7 +79,7 @@ fn slug(name: &str) -> String {
 fn read(id: &str) -> Result<Instance> {
     let path = dir(id)?.join(FILE);
     let mut inst: Instance = serde_json::from_slice(&std::fs::read(&path)?)
-        .with_context(|| format!("{} illisible", path.display()))?;
+        .with_context(|| format!("cannot read {}", path.display()))?;
     inst.id = id.to_string(); // le dossier fait foi
     Ok(inst)
 }
@@ -109,11 +109,6 @@ fn adopt_legacy_folders() -> Result<()> {
             name: format!("{version} {pretty}"),
             version: version.into(),
             loader: loader.into(),
-            mods: if loader == "fabric" {
-                crate::mods::PERF_PACK.iter().map(|s| s.to_string()).collect()
-            } else {
-                vec![]
-            },
             created: now(),
             ..Default::default()
         })?;
@@ -131,7 +126,7 @@ pub fn list() -> Result<Vec<Instance>> {
             if e.path().join(FILE).exists() {
                 match read(&id) {
                     Ok(i) => out.push(i),
-                    Err(err) => crate::report::log(format!("instance ignorée : {err:#}")),
+                    Err(err) => crate::report::log(format!("instance skipped: {err:#}")),
                 }
             }
         }
@@ -149,10 +144,10 @@ pub fn list() -> Result<Vec<Instance>> {
 pub fn save(mut inst: Instance) -> Result<Instance> {
     inst.name = inst.name.trim().to_string();
     if inst.name.is_empty() {
-        bail!("donne un nom à l'instance");
+        bail!("give the instance a name");
     }
     if inst.loader != "fabric" && inst.loader != "vanilla" {
-        bail!("loader inconnu : {}", inst.loader);
+        bail!("unknown loader: {}", inst.loader);
     }
     if inst.id.is_empty() {
         // nouvelle instance : un dossier libre dérivé du nom
@@ -185,7 +180,7 @@ pub fn save(mut inst: Instance) -> Result<Instance> {
 pub fn delete(id: &str) -> Result<PathBuf> {
     let from = dir(id)?;
     if !from.exists() {
-        bail!("instance introuvable : {id}");
+        bail!("instance not found: {id}");
     }
     let trash = data_dir().join("trash");
     std::fs::create_dir_all(&trash)?;

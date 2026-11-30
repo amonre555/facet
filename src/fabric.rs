@@ -50,8 +50,8 @@ async fn latest_loader(client: &reqwest::Client, game: &str) -> Result<String> {
         .iter()
         .find(|v| v["loader"]["stable"] == true)
         .or(list.first())
-        .with_context(|| format!("Fabric n'existe pas (encore) pour {game}"))?;
-    Ok(pick["loader"]["version"].as_str().context("réponse Fabric invalide")?.into())
+        .with_context(|| format!("Fabric is not available (yet) for {game}"))?;
+    Ok(pick["loader"]["version"].as_str().context("invalid Fabric response")?.into())
 }
 
 pub async fn apply(client: &reqwest::Client, root: &Path, mut vanilla: VersionJson) -> Result<VersionJson> {

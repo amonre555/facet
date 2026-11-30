@@ -8,6 +8,7 @@ pub mod instances;
 mod launch;
 mod mods;
 mod mojang;
+mod news;
 pub mod report;
 mod runtime;
 
@@ -74,7 +75,7 @@ async fn get_manifest(client: &reqwest::Client) -> Result<Manifest> {
             Ok(serde_json::from_slice(&bytes)?)
         }
         Err(_) => Ok(serde_json::from_slice(
-            &std::fs::read(&path).context("pas de connexion et pas de manifeste en cache")?,
+            &std::fs::read(&path).context("offline and no cached version manifest")?,
         )?),
     }
 }
@@ -92,7 +93,7 @@ async fn install(client: &reqwest::Client, entry: &ManifestEntry, with_fabric: b
     let root = data_dir();
     let version_dir = root.join("versions").join(&entry.id);
 
-    report::log(format!("Installation de {} ({})", entry.id, entry.kind));
+    report::log(format!("Installing {} ({})", entry.id, entry.kind));
     let mut version: VersionJson = fetch_json_cached(
         client,
         &entry.url,
@@ -131,7 +132,7 @@ async fn install(client: &reqwest::Client, entry: &ManifestEntry, with_fabric: b
         });
     }
     classpath.push(client_jar);
-    download_all(client, "client + librairies", jobs).await?;
+    download_all(client, "Client + libraries", jobs).await?;
 
     // 2) Assets (partagés entre toutes les versions, rangés par hash)
     let index_id = version.asset_index.id.clone().unwrap_or(version.assets.clone());
@@ -158,7 +159,7 @@ async fn install(client: &reqwest::Client, entry: &ManifestEntry, with_fabric: b
         .collect();
     jobs.sort_by(|a, b| a.path.cmp(&b.path));
     jobs.dedup_by(|a, b| a.path == b.path); // plusieurs assets peuvent partager le même fichier
-    download_all(client, "assets", jobs).await?;
+    download_all(client, "Assets", jobs).await?;
 
     Ok((version, classpath))
 }
@@ -198,6 +199,53 @@ pub async fn login() -> Result<String> {
 
 pub fn logout() {
     let _ = std::fs::remove_file(account_path());
+    let _ = std::fs::remove_file(data_dir().join("skin.png"));
+    let _ = std::fs::remove_file(data_dir().join("skin.json"));
+}
+
+/// Le skin du joueur connecté (image PNG 64×64), pour l'aperçu 3D de l'accueil.
+#[derive(Serialize)]
+pub struct Skin {
+    pub png: Vec<u8>,
+    pub slim: bool,
+}
+
+/// Skin du compte Microsoft enregistré. `None` sans compte (l'interface met alors le skin de Facet).
+/// Gardé dans data/skin.png pour s'afficher aussi hors connexion.
+pub async fn skin() -> Result<Option<Skin>> {
+    if saved_account().is_none() {
+        return Ok(None);
+    }
+    let (png_path, meta_path) = (data_dir().join("skin.png"), data_dir().join("skin.json"));
+    let fresh = async {
+        let client = http()?;
+        let Some(account) = auth::current(&client, &client_id()?, &account_path()).await? else {
+            return Ok(None);
+        };
+        let Some((url, slim)) = auth::active_skin(&client, &account.access_token).await? else {
+            return Ok(None);
+        };
+        let png = client.get(&url).send().await?.error_for_status()?.bytes().await?.to_vec();
+        Ok::<_, anyhow::Error>(Some(Skin { png, slim }))
+    }
+    .await;
+    match fresh {
+        Ok(Some(skin)) => {
+            let _ = std::fs::write(&png_path, &skin.png);
+            let _ = std::fs::write(&meta_path, serde_json::json!({ "slim": skin.slim }).to_string());
+            Ok(Some(skin))
+        }
+        Ok(None) => Ok(None),
+        // hors connexion : le dernier skin connu
+        Err(e) => match std::fs::read(&png_path) {
+            Ok(png) => {
+                let meta: serde_json::Value =
+                    serde_json::from_slice(&std::fs::read(&meta_path).unwrap_or_default()).unwrap_or_default();
+                Ok(Some(Skin { png, slim: meta["slim"].as_bool().unwrap_or(false) }))
+            }
+            Err(_) => Err(e),
+        },
+    }
 }
 
 /// Pseudo du compte Microsoft enregistré, s'il y en a un.
@@ -205,7 +253,18 @@ pub fn saved_account() -> Option<String> {
     auth::saved_name(&account_path())
 }
 
-pub use mods::{ModInfo, PERF_PACK, SearchResult};
+pub use mods::{ModInfo, SearchResult};
+pub use news::NewsItem;
+
+/// Dernières notes de version de Minecraft Java Edition (cache hors connexion).
+pub async fn news(limit: usize) -> Result<Vec<NewsItem>> {
+    news::list(&http()?, limit).await
+}
+
+/// Contenu complet d'une note de version (HTML de Mojang, à nettoyer avant affichage).
+pub async fn news_body(content_path: &str) -> Result<String> {
+    news::body(&http()?, content_path).await
+}
 
 /// Recherche de mods Fabric pour une version du jeu.
 pub async fn search_mods(
@@ -228,7 +287,7 @@ pub struct PlayOptions {
     /// None = dernière release
     pub version: Option<String>,
     pub fabric: bool,
-    /// None = pack d'optimisation par défaut (si Fabric)
+    /// Mods Modrinth à installer (si Fabric). None = aucun
     pub mods: Option<Vec<String>>,
     pub ram_mb: u32,
     /// Some(pseudo) = mode hors-ligne, None = compte Microsoft
@@ -259,16 +318,16 @@ pub async fn play(opts: PlayOptions) -> Result<()> {
     let account = match &opts.offline_name {
         Some(name) => auth::Account::offline(name),
         None if !account_path().exists() => {
-            anyhow::bail!("pas de compte connecté : connecte-toi d'abord (ou utilise le mode hors-ligne)")
+            anyhow::bail!("no account signed in: sign in first (or use offline mode)")
         }
         None => auth::current(&client, &client_id()?, &account_path())
             .await?
-            .context("pas de compte connecté")?,
+            .context("no account signed in")?,
     };
     report::log(format!(
-        "Compte : {} ({})",
+        "Account: {} ({})",
         account.name,
-        if opts.offline_name.is_some() { "hors-ligne" } else { "Microsoft" }
+        if opts.offline_name.is_some() { "offline" } else { "Microsoft" }
     ));
 
     let manifest = get_manifest(&client).await?;
@@ -277,7 +336,7 @@ pub async fn play(opts: PlayOptions) -> Result<()> {
         .versions
         .iter()
         .find(|v| v.id == id)
-        .with_context(|| format!("version inconnue : {id}"))?;
+        .with_context(|| format!("unknown version: {id}"))?;
 
     let start = std::time::Instant::now();
     let (version, classpath) = install(&client, entry, opts.fabric).await?;
@@ -291,10 +350,8 @@ pub async fn play(opts: PlayOptions) -> Result<()> {
         }
     };
     if opts.fabric {
-        let wanted = opts
-            .mods
-            .clone()
-            .unwrap_or_else(|| mods::PERF_PACK.iter().map(|s| s.to_string()).collect());
+        // seulement les mods choisis : aucun mod n'est ajouté d'office
+        let wanted = opts.mods.clone().unwrap_or_default();
         mods::install(&client, &game_dir.join("mods"), &version.id, &wanted).await?;
     }
     let java = match std::env::var("JAVA") {
@@ -308,7 +365,7 @@ pub async fn play(opts: PlayOptions) -> Result<()> {
             runtime::ensure(&client, &data_dir(), &component).await?
         }
     };
-    report::log(format!("Prêt en {:.1}s, lancement…", start.elapsed().as_secs_f32()));
+    report::log(format!("Ready in {:.1}s, launching…", start.elapsed().as_secs_f32()));
     report::started();
     let ram = opts.ram_mb;
     let played = std::time::Instant::now();
@@ -319,7 +376,7 @@ pub async fn play(opts: PlayOptions) -> Result<()> {
     .await?;
     if let Some(id) = &opts.instance {
         if let Err(e) = instances::record_play(id, played.elapsed().as_secs()) {
-            report::log(format!("temps de jeu non enregistré : {e:#}"));
+            report::log(format!("playtime not saved: {e:#}"));
         }
     }
     result

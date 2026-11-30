@@ -33,6 +33,11 @@ fn logout() {
 }
 
 #[tauri::command]
+async fn skin() -> Result<Option<launcher::Skin>, String> {
+    launcher::skin().await.map_err(err)
+}
+
+#[tauri::command]
 async fn play(opts: PlayOptions) -> Result<(), String> {
     launcher::play(opts).await.map_err(err)
 }
@@ -70,11 +75,6 @@ fn delete_instance(id: String) -> Result<String, String> {
     launcher::delete_instance(&id).map(|p| p.display().to_string()).map_err(err)
 }
 
-#[tauri::command]
-fn perf_pack() -> Vec<String> {
-    launcher::PERF_PACK.iter().map(|s| s.to_string()).collect()
-}
-
 /// Mémoire totale de la machine en Mo, pour borner le curseur de RAM.
 #[tauri::command]
 fn system_ram_mb() -> u64 {
@@ -85,6 +85,33 @@ fn system_ram_mb() -> u64 {
         }
     }
     8192
+}
+
+#[tauri::command]
+async fn news() -> Result<Vec<launcher::NewsItem>, String> {
+    launcher::news(24).await.map_err(err)
+}
+
+#[tauri::command]
+async fn news_body(content_path: String) -> Result<String, String> {
+    launcher::news_body(&content_path).await.map_err(err)
+}
+
+/// Ouvre un lien https dans le navigateur (« Lire sur minecraft.net »…).
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    if !url.starts_with("https://") || url.chars().any(|c| c.is_whitespace() || c == '"') {
+        return Err("link refused".into());
+    }
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else if cfg!(windows) {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(opener).arg(&url).spawn().map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 /// Ouvre le dossier d'une instance (mondes, mods…) dans le Finder / l'explorateur.
@@ -129,15 +156,18 @@ fn main() {
             login,
             logout,
             play,
+            skin,
             system_ram_mb,
             search_mods,
             mod_details,
-            perf_pack,
             list_instances,
             save_instance,
             delete_instance,
-            open_folder
+            open_folder,
+            news,
+            news_body,
+            open_url
         ])
         .run(tauri::generate_context!())
-        .expect("erreur au démarrage de l'application");
+        .expect("failed to start the app");
 }
