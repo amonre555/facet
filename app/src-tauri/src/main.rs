@@ -23,6 +23,16 @@ fn account() -> Option<String> {
 }
 
 #[tauri::command]
+fn accounts() -> Vec<launcher::SavedAccount> {
+    launcher::accounts()
+}
+
+#[tauri::command]
+fn switch_account(uuid: String) -> Result<String, String> {
+    launcher::switch_account(&uuid).map_err(err)
+}
+
+#[tauri::command]
 async fn login() -> Result<String, String> {
     launcher::login().await.map_err(err)
 }
@@ -271,6 +281,8 @@ fn main() {
             open_screenshot,
             search_mods,
             mod_details,
+            accounts,
+            switch_account,
             unavailable_mods,
             list_instances,
             save_instance,

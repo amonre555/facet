@@ -24,6 +24,8 @@ Taille estimée : **S** = une soirée, **M** = un week-end, **L** = plusieurs se
 - RAM totale lue sur macOS, Windows et Linux (crate `sysinfo`).
 - Session Microsoft révoquée : fenêtre « Sign in again » au démarrage ou au lancement, et message distinct quand internet est coupé.
 - Mods sans version pour la version du jeu : signalés dans l'éditeur d'instance, dans l'onglet « Installés » et au lancement.
+- Écran de démarrage animé (chargement du compte, des versions et du skin avant d'ouvrir).
+- Plusieurs comptes Microsoft : un dossier par compte, changement depuis le menu du compte.
 
 ## 1. Indispensable (fiabilité)
 
@@ -37,7 +39,6 @@ Taille estimée : **S** = une soirée, **M** = un week-end, **L** = plusieurs se
 
 | Tâche | Inspiré de | Taille |
 |---|---|---|
-| **Plusieurs comptes** Microsoft, avec un sélecteur dans le menu du compte. | Prism, Lunar | M |
 | **Changer de skin et de cape** depuis Facet (API `api.minecraftservices.com/minecraft/profile/skins`), avec un aperçu 3D (skinview3d). | Modrinth App, Feather | M |
 | **Import de modpacks** `.mrpack` (Modrinth) et export d'une instance en `.mrpack`. | Prism, Modrinth App | M |
 | **Réglages avancés par instance** : arguments JVM, chemin de Java, taille de fenêtre, plein écran. | Prism | S |

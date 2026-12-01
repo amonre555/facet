@@ -911,13 +911,55 @@ function renderAccount() {
   $("chip-kind").textContent = state.account ? "Microsoft account" : "Offline";
   $("menu-name").textContent = name;
   $("menu-kind").textContent = state.account ? "Microsoft account" : "Offline (singleplayer only)";
-  $("menu-login").hidden = !!state.account;
+  $("menu-login").textContent = state.account ? "Add another account" : "Sign in with Microsoft";
+  $("menu-logout").textContent = state.account ? `Sign out of ${state.account}` : "Sign out";
   $("menu-logout").hidden = !state.account;
+  renderAccountList();
   $("account-offline").hidden = !!state.account;
   $("account-ms").hidden = !state.account;
   $("ms-name").textContent = state.account || "";
   $("login").hidden = !!state.account;
   $("logout").hidden = !state.account;
+}
+
+/** Les autres comptes enregistrés, dans le menu du compte : un clic pour changer. */
+function renderAccountList() {
+  const others = (state.accounts || []).filter((a) => !a.active);
+  $("menu-accounts").replaceChildren(
+    ...(others.length ? [el("small", { class: "menu-label" }, "Switch account")] : []),
+    ...others.map((a) =>
+      el(
+        "button",
+        { class: "account-row", title: `Play as ${a.name}`, onclick: () => switchAccount(a) },
+        el("img", { src: V.avatar(a.name), alt: "" }),
+        el("span", {}, a.name),
+      ),
+    ),
+  );
+}
+
+async function refreshAccounts() {
+  try {
+    state.accounts = await invoke("accounts");
+  } catch (e) {
+    state.accounts = [];
+  }
+  renderAccountList();
+}
+
+async function switchAccount(a) {
+  $("account-menu").hidden = true;
+  if (state.busy) return toast("Wait for the game to start before switching account");
+  try {
+    state.account = await invoke("switch_account", { uuid: a.uuid });
+  } catch (e) {
+    return toast(String(e));
+  }
+  state.face = null;
+  await refreshAccounts();
+  renderAccount();
+  loadSkin();
+  toast(`Playing as ${state.account}`);
 }
 
 /** Skin du compte Microsoft sur la bannière ; sans compte, le skin de Facet. */
@@ -998,6 +1040,8 @@ async function login() {
   try {
     state.account = await invoke("login");
     $("login-modal").hidden = true;
+    state.face = null;
+    await refreshAccounts();
     renderAccount();
     loadSkin();
     toast(`Signed in as ${state.account}`);
@@ -1010,8 +1054,10 @@ async function login() {
 async function logout() {
   $("account-menu").hidden = true;
   await invoke("logout");
-  state.account = null;
+  // s'il reste d'autres comptes, le suivant devient actif
+  state.account = await invoke("account");
   state.face = null;
+  await refreshAccounts();
   renderAccount();
   loadSkin();
 }
@@ -1540,6 +1586,7 @@ async function start() {
 
   splashStep("Loading your account…", 0.25);
   state.account = await invoke("account");
+  await refreshAccounts();
   renderAccount();
   renderRam();
   renderFilters();

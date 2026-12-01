@@ -45,8 +45,68 @@ fn client_id() -> Result<String> {
     Ok(DEFAULT_CLIENT_ID.to_string())
 }
 
+// ---------- Comptes : un dossier par compte (session + skin en cache), et le compte actif ----------
+
+fn accounts_dir() -> PathBuf {
+    data_dir().join("accounts")
+}
+
+/// UUID du compte actif (data/accounts/active), après migration de l'ancien data/account.json.
+fn active_uuid() -> Option<String> {
+    let legacy = data_dir().join("account.json");
+    if legacy.exists() {
+        if let Some((_, uuid)) = auth::saved_identity(&legacy) {
+            let dir = accounts_dir().join(&uuid);
+            if std::fs::create_dir_all(&dir).is_ok() && std::fs::rename(&legacy, dir.join("account.json")).is_ok() {
+                for f in ["skin.png", "skin.json", "cape.png"] {
+                    let _ = std::fs::rename(data_dir().join(f), dir.join(f));
+                }
+                let _ = std::fs::write(accounts_dir().join("active"), &uuid);
+            }
+        }
+    }
+    let uuid = std::fs::read_to_string(accounts_dir().join("active")).ok()?.trim().to_string();
+    accounts_dir().join(&uuid).join("account.json").exists().then_some(uuid)
+}
+
+/// Dossier du compte actif (pas forcément existant : aucun compte connecté).
+fn account_dir() -> PathBuf {
+    accounts_dir().join(active_uuid().unwrap_or_else(|| "none".into()))
+}
+
 fn account_path() -> PathBuf {
-    data_dir().join("account.json")
+    account_dir().join("account.json")
+}
+
+/// Un compte Microsoft enregistré.
+#[derive(Serialize)]
+pub struct SavedAccount {
+    pub name: String,
+    pub uuid: String,
+    pub active: bool,
+}
+
+/// Tous les comptes enregistrés, l'actif en premier puis par pseudo.
+pub fn accounts() -> Vec<SavedAccount> {
+    let active = active_uuid();
+    let mut list: Vec<SavedAccount> = std::fs::read_dir(accounts_dir())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| auth::saved_identity(&e.path().join("account.json")))
+        .map(|(name, uuid)| SavedAccount { active: active.as_deref() == Some(uuid.as_str()), name, uuid })
+        .collect();
+    list.sort_by(|a, b| b.active.cmp(&a.active).then(a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+    list
+}
+
+/// Change de compte actif.
+pub fn switch_account(uuid: &str) -> Result<String> {
+    anyhow::ensure!(!uuid.is_empty() && uuid.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'), "invalid account id");
+    let path = accounts_dir().join(uuid).join("account.json");
+    let (name, _) = auth::saved_identity(&path).context("unknown account")?;
+    std::fs::write(accounts_dir().join("active"), uuid)?;
+    Ok(name)
 }
 
 static DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
@@ -326,15 +386,26 @@ pub async fn versions() -> Result<VersionList> {
 }
 
 pub async fn login() -> Result<String> {
-    let account = auth::login(&http()?, &client_id()?, &account_path()).await?;
+    // on ne connaît l'UUID qu'après la connexion : fichier temporaire, puis dossier du compte
+    std::fs::create_dir_all(accounts_dir())?;
+    let tmp = accounts_dir().join("new-account.json");
+    let account = auth::login(&http()?, &client_id()?, &tmp).await?;
+    let dir = accounts_dir().join(&account.uuid);
+    std::fs::create_dir_all(&dir)?;
+    std::fs::rename(&tmp, dir.join("account.json"))?;
+    std::fs::write(accounts_dir().join("active"), &account.uuid)?;
     Ok(account.name)
 }
 
+/// Déconnecte le compte actif ; le suivant de la liste devient actif s'il y en a un.
 pub fn logout() {
-    let _ = std::fs::remove_file(account_path());
-    let _ = std::fs::remove_file(data_dir().join("skin.png"));
-    let _ = std::fs::remove_file(data_dir().join("skin.json"));
-    let _ = std::fs::remove_file(data_dir().join("cape.png"));
+    if let Some(uuid) = active_uuid() {
+        let _ = std::fs::remove_dir_all(accounts_dir().join(&uuid));
+    }
+    match accounts().first() {
+        Some(next) => drop(std::fs::write(accounts_dir().join("active"), &next.uuid)),
+        None => drop(std::fs::remove_file(accounts_dir().join("active"))),
+    }
 }
 
 /// Le skin du joueur connecté (image PNG 64×64), pour l'aperçu 3D de l'accueil.
@@ -355,7 +426,7 @@ pub async fn skin() -> Result<Option<Skin>> {
         return Ok(None);
     }
     let (png_path, meta_path, cape_path) =
-        (data_dir().join("skin.png"), data_dir().join("skin.json"), data_dir().join("cape.png"));
+        (account_dir().join("skin.png"), account_dir().join("skin.json"), account_dir().join("cape.png"));
     let fresh = async {
         let client = http()?;
         let Some(account) = auth::current(&client, &client_id()?, &account_path()).await? else {

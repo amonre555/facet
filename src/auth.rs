@@ -269,8 +269,13 @@ pub async fn login(client: &reqwest::Client, client_id: &str, path: &Path) -> Re
 
 /// Pseudo du compte enregistré, sans appel réseau.
 pub fn saved_name(path: &Path) -> Option<String> {
+    saved_identity(path).map(|(name, _)| name)
+}
+
+/// (pseudo, UUID) du compte enregistré, sans appel réseau.
+pub fn saved_identity(path: &Path) -> Option<(String, String)> {
     let saved: Saved = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
-    Some(saved.name)
+    Some((saved.name, saved.uuid))
 }
 
 /// Compte enregistré, rafraîchi si le jeton Minecraft a expiré. `None` si jamais connecté.
