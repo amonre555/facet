@@ -371,6 +371,24 @@
             <button class="btn btn-light small" id="login">Sign in with Microsoft</button>
             <button class="btn small" id="logout" hidden>Sign out</button>
           </div>
+          <!-- skin et cape du compte Microsoft -->
+          <div class="skin-tools" id="skin-tools" hidden>
+            <div class="skin-line">
+              <span class="skin-label">Skin</span>
+              <div class="segmented" id="skin-model" role="tablist" aria-label="Skin model">
+                <button data-slim="0" role="tab">Classic</button>
+                <button data-slim="1" role="tab">Slim</button>
+              </div>
+              <div class="grow"></div>
+              <button class="btn small" id="skin-reset">Default skin</button>
+              <button class="btn btn-light small" id="skin-upload"><svg><use href="#i-download"/></svg>Upload a skin</button>
+              <input type="file" id="skin-file" accept="image/png" hidden>
+            </div>
+            <div class="skin-line">
+              <span class="skin-label">Cape</span>
+              <div class="cape-list" id="cape-list"><span class="muted small">Loading…</span></div>
+            </div>
+          </div>
         </div>
 
         <div class="card">

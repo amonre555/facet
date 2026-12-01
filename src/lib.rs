@@ -471,6 +471,34 @@ pub async fn skin() -> Result<Option<Skin>> {
     }
 }
 
+/// Jeton Minecraft du compte actif (rafraîchi si besoin), pour les appels au profil.
+async fn active_token(client: &reqwest::Client) -> Result<String> {
+    let account = auth::current(client, &client_id()?, &account_path()).await?.context("no account signed in")?;
+    Ok(account.access_token)
+}
+
+/// Capes du compte actif.
+pub async fn capes() -> Result<Vec<auth::Cape>> {
+    let client = http()?;
+    auth::capes(&client, &active_token(&client).await?).await
+}
+
+/// Porte une cape (None : aucune).
+pub async fn set_cape(id: Option<String>) -> Result<()> {
+    let client = http()?;
+    auth::set_cape(&client, &active_token(&client).await?, id.as_deref()).await
+}
+
+/// Change le skin du compte actif (None : skin par défaut).
+pub async fn set_skin(png: Option<Vec<u8>>, slim: bool) -> Result<()> {
+    let client = http()?;
+    let token = active_token(&client).await?;
+    match png {
+        Some(png) => auth::upload_skin(&client, &token, png, slim).await,
+        None => auth::reset_skin(&client, &token).await,
+    }
+}
+
 /// Pseudo du compte Microsoft enregistré, s'il y en a un.
 pub fn saved_account() -> Option<String> {
     auth::saved_name(&account_path())

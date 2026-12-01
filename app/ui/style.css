@@ -1270,7 +1270,7 @@ body.in-game .crystal *, body.in-game .crystal-body { animation-play-state: paus
 .menu-accounts:not(:empty) { padding-bottom: 4px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
 .menu-label { padding: 4px 10px 2px; color: var(--muted); font-size: 11.5px; }
 .menu .account-row { display: flex; align-items: center; gap: 10px; }
-.account-row img { width: 22px; height: 22px; border-radius: 6px; image-rendering: pixelated; }
+.menu .account-row img { width: 22px; height: 22px; border-radius: 6px; image-rendering: pixelated; }
 
 /* ---------- Premier lancement ---------- */
 .onboard { z-index: 60; }
@@ -1339,3 +1339,22 @@ body.in-game .crystal *, body.in-game .crystal-body { animation-play-state: paus
 .dialog.form .switch-row { flex-direction: row; align-items: center; justify-content: space-between; align-self: end; height: 40px; }
 
 .dialog.form { max-height: calc(100vh - 40px); overflow-y: auto; overscroll-behavior: contain; }
+
+/* ---------- Skin et cape ---------- */
+.skin-tools { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; margin-top: 2px; border-top: 1px solid var(--line); }
+.skin-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.skin-label { width: 44px; font-weight: 600; font-size: 13px; }
+.skin-line .btn svg { width: 13px; height: 13px; }
+.cape-list { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.cape-choice {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  width: 72px; padding: 8px 4px 6px;
+  border-radius: 10px; border: 2px solid transparent; background: var(--panel-2); color: var(--text);
+  cursor: pointer; transition: border-color .15s, transform .15s;
+}
+.cape-choice:hover { transform: translateY(-1px); }
+.cape-choice.selected { border-color: var(--gem-3); }
+.cape-choice canvas { width: 30px; height: 48px; image-rendering: pixelated; border-radius: 2px; }
+.cape-choice small { max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--muted); }
+.cape-none { display: grid; place-items: center; width: 30px; height: 48px; border-radius: 4px; border: 1px dashed var(--line-2); color: var(--muted); }
+.cape-none svg { width: 14px; height: 14px; }

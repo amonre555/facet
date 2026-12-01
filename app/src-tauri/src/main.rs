@@ -43,6 +43,21 @@ fn logout() {
 }
 
 #[tauri::command]
+async fn capes() -> Result<Vec<launcher::auth::Cape>, String> {
+    launcher::capes().await.map_err(err)
+}
+
+#[tauri::command]
+async fn set_cape(id: Option<String>) -> Result<(), String> {
+    launcher::set_cape(id).await.map_err(err)
+}
+
+#[tauri::command]
+async fn set_skin(png: Option<Vec<u8>>, slim: bool) -> Result<(), String> {
+    launcher::set_skin(png, slim).await.map_err(err)
+}
+
+#[tauri::command]
 async fn skin() -> Result<Option<launcher::Skin>, String> {
     launcher::skin().await.map_err(err)
 }
@@ -283,6 +298,9 @@ fn main() {
             mod_details,
             accounts,
             switch_account,
+            capes,
+            set_cape,
+            set_skin,
             unavailable_mods,
             list_instances,
             save_instance,

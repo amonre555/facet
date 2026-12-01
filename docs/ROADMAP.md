@@ -28,6 +28,7 @@ Taille estimée : **S** = une soirée, **M** = un week-end, **L** = plusieurs se
 - Plusieurs comptes Microsoft : un dossier par compte, changement depuis le menu du compte.
 - Premier lancement : choix du compte (Microsoft ou hors-ligne), puis création de la première instance.
 - Réglages avancés par instance (arguments Java, Java personnalisé, taille de fenêtre, plein écran) et icône personnalisée (îles, blocs ou image importée).
+- Skin et cape depuis les réglages : envoi d'un skin (classique ou fin), skin par défaut, choix de la cape ou aucune.
 
 ## 1. Indispensable (fiabilité)
 
@@ -41,7 +42,6 @@ Taille estimée : **S** = une soirée, **M** = un week-end, **L** = plusieurs se
 
 | Tâche | Inspiré de | Taille |
 |---|---|---|
-| **Changer de skin et de cape** depuis Facet (API `api.minecraftservices.com/minecraft/profile/skins`), avec un aperçu 3D (skinview3d). | Modrinth App, Feather | M |
 | **Import de modpacks** `.mrpack` (Modrinth) et export d'une instance en `.mrpack`. | Prism, Modrinth App | M |
 | **Autres loaders** : Quilt, NeoForge, Forge. | Prism | L |
 

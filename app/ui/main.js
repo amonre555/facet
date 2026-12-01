@@ -723,6 +723,7 @@ function showPage(page) {
   closeInstMenu();
   storeShown(page === "store"); // la 3D de la boutique ne tourne que sur sa page
   if (changed) for (const id of STAGGERED[page] || []) stagger($(id));
+  if (page === "settings" && state.account) loadCapes();
   if (page === "mods") {
     state.animateGrid = changed;
     renderMods();
@@ -992,6 +993,110 @@ function renderAccount() {
   $("ms-name").textContent = state.account || "";
   $("login").hidden = !!state.account;
   $("logout").hidden = !state.account;
+  $("skin-tools").hidden = !state.account;
+  renderSkinModel();
+}
+
+// ---------- Skin et cape (compte Microsoft) ----------
+
+function renderSkinModel() {
+  const slim = !!state.skin?.slim;
+  for (const b of $("skin-model").children) b.setAttribute("aria-selected", String((b.dataset.slim === "1") === slim));
+}
+
+/** Octets d'une image en data URL. */
+const dataUrlBytes = (url) => Array.from(atob(url.split(",")[1]), (c) => c.charCodeAt(0));
+
+/** Envoie le skin à Minecraft ; l'aperçu 3D change tout de suite, et revient en arrière en cas d'erreur. */
+async function applySkin(url, slim) {
+  const before = state.skin;
+  state.skin = { ...state.skin, url, slim };
+  state.player?.setSkin(url, slim, state.skin.cape);
+  applyCosmetics();
+  renderSkinModel();
+  try {
+    await invoke("set_skin", { png: url ? dataUrlBytes(url) : null, slim });
+    toast(url ? "Skin updated" : "Back to the default skin");
+  } catch (e) {
+    state.skin = before;
+    toast(String(e));
+  }
+  state.face = null;
+  await loadSkin(); // ce que Minecraft a vraiment enregistré
+}
+
+for (const b of $("skin-model").children) {
+  b.onclick = () => {
+    const slim = b.dataset.slim === "1";
+    if (!state.skin?.url || slim === !!state.skin.slim) return;
+    applySkin(state.skin.url, slim);
+  };
+}
+$("skin-upload").onclick = () => $("skin-file").click();
+$("skin-reset").onclick = () => applySkin(null, false);
+$("skin-file").onchange = (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      if (img.width !== 64 || (img.height !== 64 && img.height !== 32)) {
+        return toast("A skin must be a 64×64 (or 64×32) PNG image");
+      }
+      applySkin(reader.result, !!state.skin?.slim);
+    };
+    img.onerror = () => toast("This image cannot be read");
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+};
+
+/** Aperçu d'une cape : sa face avant (10×16 pixels de la texture), agrandie sans flou. */
+function capePreview(url) {
+  const c = document.createElement("canvas");
+  c.width = 30;
+  c.height = 48;
+  const g = c.getContext("2d");
+  g.imageSmoothingEnabled = false;
+  const img = new Image();
+  img.onload = () => {
+    const k = img.width / 64; // textures HD : 128×64, 256×128…
+    g.drawImage(img, k, k, 10 * k, 16 * k, 0, 0, 30, 48);
+  };
+  img.src = url;
+  return c;
+}
+
+async function loadCapes() {
+  const list = $("cape-list");
+  if (!state.account) return;
+  let capes;
+  try {
+    capes = await invoke("capes");
+  } catch (e) {
+    list.replaceChildren(el("span", { class: "muted small" }, `Cannot load capes: ${e}`));
+    return;
+  }
+  const choose = async (id, name) => {
+    try {
+      await invoke("set_cape", { id });
+      toast(id ? `Wearing ${name}` : "Cape hidden");
+    } catch (e) {
+      toast(String(e));
+    }
+    await loadCapes();
+    loadSkin();
+  };
+  const none = !capes.some((c) => c.active);
+  list.replaceChildren(
+    el("button", { class: `cape-choice${none ? " selected" : ""}`, title: "No cape", onclick: () => choose(null) }, el("span", { class: "cape-none" }, icon("x")), el("small", {}, "None")),
+    ...capes.map((c) =>
+      el("button", { class: `cape-choice${c.active ? " selected" : ""}`, title: c.name, onclick: () => !c.active && choose(c.id, c.name) }, capePreview(c.url), el("small", {}, c.name)),
+    ),
+    ...(capes.length ? [] : [el("span", { class: "muted small" }, "This account has no capes yet.")]),
+  );
 }
 
 /** Les autres comptes enregistrés, dans le menu du compte : un clic pour changer. */

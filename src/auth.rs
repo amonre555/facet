@@ -302,6 +302,70 @@ pub async fn active_skin(client: &reqwest::Client, token: &str) -> Result<Option
     Ok(active("skins").and_then(|k| Some((https(&k)?, k["variant"].as_str() == Some("SLIM"), cape))))
 }
 
+/// Une cape du compte (Minecon, Migrator, 15 ans…).
+#[derive(serde::Serialize)]
+pub struct Cape {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    pub active: bool,
+}
+
+/// Les capes que possède le compte.
+pub async fn capes(client: &reqwest::Client, token: &str) -> Result<Vec<Cape>> {
+    let profile: Value = client.get(MC_PROFILE).bearer_auth(token).send().await?.error_for_status()?.json().await?;
+    Ok(profile["capes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|c| {
+            Some(Cape {
+                id: c["id"].as_str()?.into(),
+                name: c["alias"].as_str().unwrap_or("Cape").into(),
+                url: c["url"].as_str()?.replacen("http://", "https://", 1),
+                active: c["state"] == "ACTIVE",
+            })
+        })
+        .collect())
+}
+
+/// Porte cette cape (None : aucune cape).
+pub async fn set_cape(client: &reqwest::Client, token: &str, id: Option<&str>) -> Result<()> {
+    let url = format!("{MC_PROFILE}/capes/active");
+    let req = match id {
+        Some(id) => client.put(&url).json(&json!({ "capeId": id })),
+        None => client.delete(&url),
+    };
+    req.bearer_auth(token).send().await?.error_for_status().context("Minecraft refused the cape change")?;
+    Ok(())
+}
+
+/// Envoie un nouveau skin (PNG 64×64 ou 64×32). `slim` : bras fins de 3 pixels.
+pub async fn upload_skin(client: &reqwest::Client, token: &str, png: Vec<u8>, slim: bool) -> Result<()> {
+    anyhow::ensure!(png.starts_with(b"\x89PNG"), "the skin must be a PNG image");
+    let form = reqwest::multipart::Form::new()
+        .text("variant", if slim { "slim" } else { "classic" })
+        .part("file", reqwest::multipart::Part::bytes(png).file_name("skin.png").mime_str("image/png")?);
+    let resp = client.post(format!("{MC_PROFILE}/skins")).bearer_auth(token).multipart(form).send().await?;
+    if resp.status() == reqwest::StatusCode::BAD_REQUEST {
+        bail!("Minecraft refused this skin (it must be a 64×64 or 64×32 PNG)");
+    }
+    resp.error_for_status().context("Minecraft refused the skin")?;
+    Ok(())
+}
+
+/// Revient au skin par défaut (Steve, Alex…).
+pub async fn reset_skin(client: &reqwest::Client, token: &str) -> Result<()> {
+    client
+        .delete(format!("{MC_PROFILE}/skins/active"))
+        .bearer_auth(token)
+        .send()
+        .await?
+        .error_for_status()
+        .context("Minecraft refused to reset the skin")?;
+    Ok(())
+}
+
 fn open_browser(url: &str) -> std::io::Result<std::process::Child> {
     let cmd = if cfg!(target_os = "macos") {
         "open"
