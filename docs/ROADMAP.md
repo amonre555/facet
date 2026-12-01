@@ -26,6 +26,7 @@ Taille estimée : **S** = une soirée, **M** = un week-end, **L** = plusieurs se
 - Mods sans version pour la version du jeu : signalés dans l'éditeur d'instance, dans l'onglet « Installés » et au lancement.
 - Écran de démarrage animé (chargement du compte, des versions et du skin avant d'ouvrir).
 - Plusieurs comptes Microsoft : un dossier par compte, changement depuis le menu du compte.
+- Premier lancement : choix du compte (Microsoft ou hors-ligne), puis création de la première instance.
 
 ## 1. Indispensable (fiabilité)
 
@@ -61,7 +62,6 @@ Lunar intègre ses propres mods (fermés) dans un client modifié. Facet ne peut
 
 ## 4. Interface
 
-- Écran de première ouverture : connexion Microsoft ou pseudo hors-ligne, puis création de la première instance.
 - Glisser-déposer pour réordonner les instances dans la barre latérale.
 - Notifications système quand un long téléchargement se termine.
 - Thème clair et choix de la couleur d'accent.

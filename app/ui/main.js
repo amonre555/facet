@@ -42,6 +42,7 @@ const settings = {
   selected: saved.selected ?? null,
   migrated: saved.migrated ?? false,
   packRestored: saved.packRestored ?? false,
+  onboarded: saved.onboarded ?? false,
   // filtres de la page Mods, gardés d'une fois sur l'autre
   modFilters: { categories: [], environment: null, openSource: false, hideInstalled: false, ...saved.modFilters },
 };
@@ -1560,8 +1561,82 @@ const timeout = (ms) => new Promise((r) => setTimeout(r, ms));
     log(`Startup: ${e}`);
   } finally {
     hideSplash();
+    if (state.firstRun) showOnboarding();
   }
 })();
+
+// ---------- Premier lancement ----------
+
+function onboardStep(n) {
+  $("ob-1").hidden = n !== 1;
+  $("ob-2").hidden = n !== 2;
+  document.querySelectorAll(".onboard-dots span").forEach((d, i) => d.classList.toggle("on", i < n));
+  if (n === 2) {
+    $("ob-name").value = cur()?.name || "My instance";
+    fillVersionSelect($("ob-version"), cur()?.version || state.versions?.latest_release);
+    $("ob-name").focus();
+  }
+}
+
+function showOnboarding() {
+  onboardStep(1);
+  $("onboard").hidden = false;
+}
+
+$("ob-ms").onclick = async () => {
+  await login();
+  if (state.account) onboardStep(2);
+};
+$("ob-offline").onclick = () => {
+  $("ob-offline-form").hidden = false;
+  $("ob-pseudo").value = settings.pseudo === "Player" ? "" : settings.pseudo;
+  $("ob-pseudo").focus();
+};
+$("ob-pseudo").oninput = (e) => (e.target.value = e.target.value.replace(/[^A-Za-z0-9_]/g, ""));
+$("ob-pseudo").onkeydown = (e) => e.key === "Enter" && $("ob-offline-next").click();
+$("ob-offline-next").onclick = () => {
+  settings.pseudo = $("ob-pseudo").value || "Player";
+  $("pseudo").value = settings.pseudo;
+  save();
+  renderAccount();
+  onboardStep(2);
+};
+
+let obPerf = true;
+const obChoose = (perf) => {
+  obPerf = perf;
+  $("ob-perf").classList.toggle("selected", perf);
+  $("ob-vanilla").classList.toggle("selected", !perf);
+};
+$("ob-perf").onclick = () => obChoose(true);
+$("ob-vanilla").onclick = () => obChoose(false);
+$("ob-version").onchange = () => {
+  // Fabric n'existe qu'à partir de 1.14 : on bascule sur Vanilla pour les versions plus anciennes
+  const ok = fabricOk($("ob-version").value);
+  $("ob-perf").disabled = !ok;
+  if (!ok) obChoose(false);
+};
+
+$("ob-finish").onclick = async () => {
+  const version = $("ob-version").value;
+  const perf = obPerf && fabricOk(version);
+  try {
+    const inst = await persist({
+      ...cur(),
+      name: $("ob-name").value.trim() || "My instance",
+      version,
+      loader: perf ? "fabric" : "vanilla",
+      mods: perf ? [...state.perfPack] : [],
+    });
+    select(inst.id);
+  } catch (e) {
+    return toast(String(e));
+  }
+  settings.onboarded = true;
+  save();
+  $("onboard").hidden = true;
+  toast("All set! Press PLAY when you're ready");
+};
 
 async function start() {
   FacetSelect.enhanceAll();
@@ -1601,6 +1676,9 @@ async function start() {
   await reloadInstances();
   await migrateOldSettings();
   await restorePackOnce();
+  // premier lancement : ni compte ni instance (les utilisateurs existants ne voient pas l'accueil)
+  state.firstRun = !settings.onboarded && !state.account && !state.instances.length;
+  if (!state.firstRun && !settings.onboarded) settings.onboarded = true;
   if (!state.instances.length) await createDefault();
   if (!state.instances.some((i) => i.id === settings.selected)) settings.selected = state.instances[0].id;
   save();

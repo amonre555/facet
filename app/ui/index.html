@@ -592,6 +592,46 @@
     </div>
   </div>
 
+  <!-- Premier lancement : choisir son compte, puis créer sa première instance -->
+  <div class="modal onboard" id="onboard" hidden>
+    <div class="dialog onboard-card">
+      <div class="onboard-dots"><span class="on"></span><span></span></div>
+      <section class="onboard-step" id="ob-1">
+        <h2>Welcome to Facet</h2>
+        <p class="muted">How do you want to play?</p>
+        <button class="choice" id="ob-ms">
+          <span class="choice-icon"><svg><use href="#i-user"/></svg></span>
+          <span><strong>Microsoft account</strong><small>Play online, with your own skin and cape</small></span>
+        </button>
+        <button class="choice" id="ob-offline">
+          <span class="choice-icon"><svg><use href="#i-play"/></svg></span>
+          <span><strong>Offline</strong><small>Singleplayer only, just pick a username</small></span>
+        </button>
+        <div class="onboard-inline" id="ob-offline-form" hidden>
+          <input id="ob-pseudo" maxlength="16" placeholder="Username" autocomplete="off" spellcheck="false">
+          <button class="btn btn-light" id="ob-offline-next">Continue</button>
+        </div>
+      </section>
+      <section class="onboard-step" id="ob-2" hidden>
+        <h2>Your first instance</h2>
+        <p class="muted">An instance is its own Minecraft setup: a version, mods and worlds. You can make as many as you like later.</p>
+        <div class="two">
+          <label>Name<input id="ob-name" maxlength="40" autocomplete="off" spellcheck="false"></label>
+          <label>Version<select id="ob-version"></select></label>
+        </div>
+        <button class="choice selected" id="ob-perf">
+          <span class="choice-icon"><svg><use href="#i-chip"/></svg></span>
+          <span><strong>Performance <em class="tag-mini latest">Recommended</em></strong><small>Fabric with Sodium, Lithium and friends: more FPS, same game</small></span>
+        </button>
+        <button class="choice" id="ob-vanilla">
+          <span class="choice-icon"><svg><use href="#i-layers"/></svg></span>
+          <span><strong>Vanilla</strong><small>Minecraft exactly as Mojang ships it</small></span>
+        </button>
+        <button class="btn btn-light big-btn" id="ob-finish">Start playing</button>
+      </section>
+    </div>
+  </div>
+
   <div class="modal" id="login-modal" hidden>
     <div class="dialog">
       <h3>Microsoft sign-in</h3>

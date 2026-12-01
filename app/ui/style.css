@@ -1271,3 +1271,38 @@ body.in-game .crystal *, body.in-game .crystal-body { animation-play-state: paus
 .menu-label { padding: 4px 10px 2px; color: var(--muted); font-size: 11.5px; }
 .menu .account-row { display: flex; align-items: center; gap: 10px; }
 .account-row img { width: 22px; height: 22px; border-radius: 6px; image-rendering: pixelated; }
+
+/* ---------- Premier lancement ---------- */
+.onboard { z-index: 60; }
+.onboard-card { width: 480px; gap: 14px; align-items: stretch; text-align: left; padding: 28px; }
+.onboard-card:not([hidden]) { animation: zoom-in .35s cubic-bezier(.2, 1, .4, 1) both; }
+.onboard-card h2 { margin: 0; font-size: 22px; }
+.onboard-card p { margin: 0; }
+.onboard-step { display: flex; flex-direction: column; gap: 12px; }
+.onboard-step:not([hidden]) { animation: page-in .3s ease-out both; }
+.onboard-dots { display: flex; gap: 6px; }
+.onboard-dots span { width: 22px; height: 4px; border-radius: 99px; background: var(--line-2); transition: background .3s; }
+.onboard-dots span.on { background: var(--gem-3); }
+.onboard-card label { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--muted); }
+.onboard-card .fselect { display: flex; }
+.choice {
+  display: flex; align-items: center; gap: 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--line-2);
+  background: var(--panel);
+  color: var(--text);
+  text-align: left; cursor: pointer;
+  transition: border-color .15s, background .15s, transform .15s;
+}
+.choice:hover:not(:disabled) { border-color: #4a4960; background: var(--panel-3); transform: translateY(-1px); }
+.choice.selected { border-color: var(--gem-4); background: linear-gradient(90deg, rgba(127, 119, 221, .14), transparent 70%), var(--panel); }
+.choice:disabled { opacity: .45; cursor: default; }
+.choice strong { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.choice small { display: block; margin-top: 2px; color: var(--muted); font-size: 12.5px; }
+.choice em { font-style: normal; }
+.choice-icon { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 11px; background: var(--panel-3); color: var(--gem-2); }
+.choice-icon svg { width: 18px; height: 18px; }
+.onboard-inline { display: flex; gap: 8px; }
+.onboard-inline input { flex: 1; }
+.big-btn { height: 44px; margin-top: 4px; font-size: 14px; }
