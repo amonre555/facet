@@ -156,7 +156,14 @@ function countIn(container) {
 }
 
 const playerName = () => state.account || settings.pseudo || "Player";
-const instIcon = (inst) => V.icon(inst.id || inst.name);
+/** Icône d'une instance : celle choisie (île, bloc, image), sinon l'île générée depuis son id. */
+function iconSrc(icon, seed) {
+  if (icon?.startsWith("data:image/")) return icon;
+  if (icon?.startsWith("block:")) return V.blockTile(icon.slice(6));
+  if (icon?.startsWith("island:")) return V.icon(icon.slice(7));
+  return V.icon(seed);
+}
+const instIcon = (inst) => iconSrc(inst.icon, inst.id || inst.name);
 const loaderLabel = (l) => (l === "fabric" ? "Fabric" : "Vanilla");
 
 // ---------- Instances ----------
@@ -516,6 +523,14 @@ function openEditor(inst) {
       .map((mb) => el("option", { value: mb }, gb(mb))),
   );
   $("edit-ram").value = base.ram_mb ?? "";
+  state.editIcon = base.icon || null;
+  $("icon-grid").hidden = true;
+  $("edit-jvm").value = base.jvm_args || "";
+  $("edit-java").value = base.java_path || "";
+  $("edit-width").value = base.width || "";
+  $("edit-height").value = base.height || "";
+  $("edit-fullscreen").checked = !!base.fullscreen;
+  $("edit-advanced").open = !!(base.jvm_args || base.java_path || base.width || base.fullscreen);
   $("edit-error").hidden = true;
   updateEditIcon();
   $("edit-modal").hidden = false;
@@ -524,8 +539,58 @@ function openEditor(inst) {
 
 function updateEditIcon() {
   const seed = state.editing?.id || $("edit-name").value || "new";
-  $("edit-icon").src = V.icon(seed);
+  $("edit-icon").src = iconSrc(state.editIcon, seed);
 }
+
+/** Choix de l'icône : îles, blocs, ou une image importée (réduite à 96×96). */
+const ICON_CHOICES = [
+  ...["aurora", "ember", "tide", "moss", "dusk", "frost"].map((s) => `island:${s}`),
+  ...["herbe", "minerai", "roche"].map((k) => `block:${k}`),
+];
+function renderIconGrid() {
+  const seed = state.editing?.id || $("edit-name").value || "new";
+  const pick = (icon) => {
+    state.editIcon = icon;
+    updateEditIcon();
+    renderIconGrid();
+  };
+  $("icon-grid").replaceChildren(
+    el("button", { type: "button", class: `icon-choice${state.editIcon ? "" : " selected"}`, title: "Default", onclick: () => pick(null) }, el("img", { src: V.icon(seed), alt: "" })),
+    ...ICON_CHOICES.map((c) =>
+      el("button", { type: "button", class: `icon-choice${state.editIcon === c ? " selected" : ""}`, onclick: () => pick(c) }, el("img", { src: iconSrc(c, seed), alt: "" })),
+    ),
+    el(
+      "button",
+      { type: "button", class: `icon-choice upload${state.editIcon?.startsWith("data:") ? " selected" : ""}`, title: "Use an image", onclick: () => $("icon-file").click() },
+      state.editIcon?.startsWith("data:") ? el("img", { src: state.editIcon, alt: "" }) : icon("plus"),
+    ),
+  );
+}
+$("edit-icon-btn").onclick = () => {
+  $("icon-grid").hidden = !$("icon-grid").hidden;
+  if (!$("icon-grid").hidden) renderIconGrid();
+};
+$("icon-file").onchange = (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  const img = new Image();
+  img.onload = () => {
+    // recadrée au centre et réduite : l'icône reste légère dans instance.json
+    const c = document.createElement("canvas");
+    c.width = c.height = 96;
+    const side = Math.min(img.width, img.height);
+    const g = c.getContext("2d");
+    g.imageSmoothingEnabled = side > 96;
+    g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 96, 96);
+    URL.revokeObjectURL(img.src);
+    state.editIcon = c.toDataURL("image/png");
+    updateEditIcon();
+    renderIconGrid();
+  };
+  img.onerror = () => toast("This image cannot be read");
+  img.src = URL.createObjectURL(file);
+};
 $("edit-name").oninput = updateEditIcon;
 $("edit-loader").onchange = () => {
   updateEditIcon();
@@ -549,6 +614,12 @@ $("edit-form").onsubmit = async (e) => {
     version: $("edit-version").value,
     loader: $("edit-loader").value,
     ram_mb: $("edit-ram").value ? Number($("edit-ram").value) : null,
+    icon: state.editIcon,
+    jvm_args: $("edit-jvm").value.trim(),
+    java_path: $("edit-java").value.trim() || null,
+    width: $("edit-width").value && $("edit-height").value ? Number($("edit-width").value) : null,
+    height: $("edit-width").value && $("edit-height").value ? Number($("edit-height").value) : null,
+    fullscreen: $("edit-fullscreen").checked,
   };
   try {
     const savedInst = await persist(inst);

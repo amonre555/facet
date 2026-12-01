@@ -442,9 +442,11 @@
   <div class="modal" id="edit-modal" hidden>
     <form class="dialog form" id="edit-form">
       <div class="edit-head">
-        <img id="edit-icon" alt="">
+        <button type="button" class="icon-pick" id="edit-icon-btn" title="Change icon"><img id="edit-icon" alt=""><span><svg><use href="#i-edit"/></svg></span></button>
         <h3 id="edit-title">New instance</h3>
       </div>
+      <div class="icon-grid" id="icon-grid" hidden></div>
+      <input type="file" id="icon-file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
       <label>Name
         <input id="edit-name" maxlength="40" placeholder="Survival with friends" autocomplete="off" spellcheck="false" required>
       </label>
@@ -471,6 +473,21 @@
           <select id="edit-ram"></select>
         </label>
       </div>
+      <details class="advanced" id="edit-advanced">
+        <summary>Advanced</summary>
+        <label>Java arguments
+          <input id="edit-jvm" placeholder="-XX:+UseZGC" autocomplete="off" spellcheck="false">
+        </label>
+        <label>Java executable
+          <input id="edit-java" placeholder="Automatic (Mojang's Java for this version)" autocomplete="off" spellcheck="false">
+        </label>
+        <div class="two">
+          <label>Window size
+            <span class="size-inputs"><input id="edit-width" type="number" min="320" max="7680" placeholder="854"><span>×</span><input id="edit-height" type="number" min="240" max="4320" placeholder="480"></span>
+          </label>
+          <label class="switch-row">Fullscreen<input type="checkbox" class="switch" id="edit-fullscreen"></label>
+        </div>
+      </details>
       <p class="warn small" id="edit-compat" hidden></p>
       <p class="error small" id="edit-error" hidden></p>
       <div class="dialog-actions">

@@ -28,6 +28,16 @@ pub struct Instance {
     pub created: u64,
     pub last_played: Option<u64>,
     pub playtime_secs: u64,
+    /// Icône choisie : "island:<graine>", "block:<herbe|minerai|roche>", une image en data URL, ou vide
+    pub icon: Option<String>,
+    /// Arguments Java en plus (ex : "-XX:+UseZGC"), séparés par des espaces
+    pub jvm_args: String,
+    /// Exécutable Java à utiliser à la place de celui de Mojang
+    pub java_path: Option<String>,
+    /// Taille de la fenêtre du jeu au lancement
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub fullscreen: bool,
 }
 
 fn now() -> u64 {
@@ -76,6 +86,11 @@ fn slug(name: &str) -> String {
     }
     let out: String = out.trim_matches('-').chars().take(32).collect();
     if out.is_empty() { "instance".into() } else { out }
+}
+
+/// Une instance, lue sur le disque.
+pub fn get(id: &str) -> Result<Instance> {
+    read(id)
 }
 
 fn read(id: &str) -> Result<Instance> {
@@ -155,6 +170,16 @@ pub fn save(mut inst: Instance) -> Result<Instance> {
     }
     if inst.loader != "fabric" && inst.loader != "vanilla" {
         bail!("unknown loader: {}", inst.loader);
+    }
+    if inst.icon.as_ref().is_some_and(|i| i.len() > 300_000) {
+        bail!("this image is too big for an icon");
+    }
+    if inst.icon.as_deref() == Some("") {
+        inst.icon = None;
+    }
+    inst.jvm_args = inst.jvm_args.trim().to_string();
+    if inst.java_path.as_deref().is_some_and(|p| p.trim().is_empty()) {
+        inst.java_path = None;
     }
     if inst.id.is_empty() {
         // nouvelle instance : un dossier libre dérivé du nom

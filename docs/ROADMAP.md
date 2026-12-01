@@ -27,6 +27,7 @@ Taille estimée : **S** = une soirée, **M** = un week-end, **L** = plusieurs se
 - Écran de démarrage animé (chargement du compte, des versions et du skin avant d'ouvrir).
 - Plusieurs comptes Microsoft : un dossier par compte, changement depuis le menu du compte.
 - Premier lancement : choix du compte (Microsoft ou hors-ligne), puis création de la première instance.
+- Réglages avancés par instance (arguments Java, Java personnalisé, taille de fenêtre, plein écran) et icône personnalisée (îles, blocs ou image importée).
 
 ## 1. Indispensable (fiabilité)
 
@@ -42,8 +43,6 @@ Taille estimée : **S** = une soirée, **M** = un week-end, **L** = plusieurs se
 |---|---|---|
 | **Changer de skin et de cape** depuis Facet (API `api.minecraftservices.com/minecraft/profile/skins`), avec un aperçu 3D (skinview3d). | Modrinth App, Feather | M |
 | **Import de modpacks** `.mrpack` (Modrinth) et export d'une instance en `.mrpack`. | Prism, Modrinth App | M |
-| **Réglages avancés par instance** : arguments JVM, chemin de Java, taille de fenêtre, plein écran. | Prism | S |
-| **Icône personnalisée** pour une instance (image ou bloc choisi). | Prism | S |
 | **Autres loaders** : Quilt, NeoForge, Forge. | Prism | L |
 
 ## 3. Idées inspirées de Lunar Client

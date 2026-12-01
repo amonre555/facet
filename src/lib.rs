@@ -637,8 +637,17 @@ pub async fn play(opts: PlayOptions) -> Result<()> {
             .unwrap_or_else(|| mods::PERF_PACK.iter().map(|s| s.to_string()).collect());
         mods::install(&client, &game_dir.join("mods"), &version.id, &wanted).await?;
     }
+    // réglages avancés de l'instance (Java, arguments, fenêtre)
+    let inst = opts.instance.as_deref().and_then(|id| instances::get(id).ok());
+    let custom_java = inst.as_ref().and_then(|i| i.java_path.clone()).map(PathBuf::from);
     let java = match std::env::var("JAVA") {
         Ok(j) => PathBuf::from(j),
+        Err(_) if custom_java.is_some() => {
+            let path = custom_java.unwrap();
+            anyhow::ensure!(path.is_file(), "Java not found: {} (check the instance settings)", path.display());
+            report::log(format!("Custom Java: {}", path.display()));
+            path
+        }
         Err(_) => {
             let component = version
                 .java_version
@@ -657,12 +666,21 @@ pub async fn play(opts: PlayOptions) -> Result<()> {
     report::log(format!("Ready in {:.1}s, launching…", start.elapsed().as_secs_f32()));
     report::started();
     let ram = opts.ram_mb;
-    let extra: Vec<String> = match &opts.quick_play {
+    let mut extra: Vec<String> = match &opts.quick_play {
         Some(world) if !world.is_empty() && !world.contains(['/', '\\']) => {
             vec!["--quickPlaySingleplayer".into(), world.clone()]
         }
         _ => vec![],
     };
+    if let Some(inst) = &inst {
+        jvm_extra.extend(inst.jvm_args.split_whitespace().map(String::from));
+        if let (Some(w), Some(h)) = (inst.width, inst.height) {
+            extra.extend(["--width".into(), w.to_string(), "--height".into(), h.to_string()]);
+        }
+        if inst.fullscreen {
+            extra.push("--fullscreen".into());
+        }
+    }
     let played = std::time::Instant::now();
     // Le jeu tourne longtemps : on attend sa fermeture hors du thread async.
     let result = tokio::task::spawn_blocking(move || {

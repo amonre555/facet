@@ -517,12 +517,23 @@
   }
 
   /** Icône de secours pour un mod sans image : un bloc voxel. */
-  function blockIcon(seed, size = 96) {
-    return image(`block|${seed}|${size}`, size, size, (ctx, S) => {
-      const kind = ["herbe", "minerai", "roche"][hash(seed) % 3];
+  function blockIcon(seed, size = 96, kind = ["herbe", "minerai", "roche"][hash(seed) % 3]) {
+    return image(`block|${seed}|${kind}|${size}`, size, size, (ctx, S) => {
       render(ctx, block(seed, kind), { x: S * 0.5, y: S * 0.5, s: (S * 0.56) / 3, yaw: 0.78, pitch: 0.55 });
     });
   }
 
-  window.Voxel = { space, icon, avatar, blockIcon, render, island, block, head, astronaut, blackHole, asteroid, hash };
+  /** Icône d'instance choisie : un bloc sur le même fond que les îles. */
+  function blockTile(kind, size = 96) {
+    return image(`tile|${kind}|${size}`, size, size, (ctx, S) => {
+      const g = ctx.createLinearGradient(0, 0, 0, S);
+      g.addColorStop(0, "#1b1838");
+      g.addColorStop(1, "#0d0c18");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, S, S);
+      render(ctx, block(kind, kind), { x: S * 0.5, y: S * 0.5, s: (S * 0.5) / 3, yaw: 0.78, pitch: 0.55 });
+    });
+  }
+
+  window.Voxel = { space, icon, avatar, blockIcon, blockTile, render, island, block, head, astronaut, blackHole, asteroid, hash };
 })();

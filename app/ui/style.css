@@ -1306,3 +1306,36 @@ body.in-game .crystal *, body.in-game .crystal-body { animation-play-state: paus
 .onboard-inline { display: flex; gap: 8px; }
 .onboard-inline input { flex: 1; }
 .big-btn { height: 44px; margin-top: 4px; font-size: 14px; }
+
+/* ---------- Éditeur : icône et réglages avancés ---------- */
+.icon-pick { position: relative; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 10px; }
+.icon-pick img { display: block; }
+.icon-pick span {
+  position: absolute; right: -4px; bottom: -4px;
+  display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--panel-3); border: 1px solid var(--line-2); color: var(--text);
+  opacity: 0; transition: opacity .15s;
+}
+.icon-pick span svg { width: 11px; height: 11px; }
+.icon-pick:hover span, .icon-pick:focus-visible span { opacity: 1; }
+.icon-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; padding: 10px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
+.icon-grid:not([hidden]) { animation: pop-in .18s cubic-bezier(.2, 1, .4, 1) both; }
+.icon-choice {
+  display: grid; place-items: center; aspect-ratio: 1; padding: 0;
+  border-radius: 10px; border: 2px solid transparent; background: var(--panel-2); color: var(--muted);
+  cursor: pointer; overflow: hidden; transition: border-color .15s, transform .15s;
+}
+.icon-choice img { width: 100%; height: 100%; object-fit: cover; }
+.icon-choice svg { width: 18px; height: 18px; }
+.icon-choice:hover { transform: translateY(-1px); }
+.icon-choice.selected { border-color: var(--gem-3); }
+.advanced { border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; }
+.advanced[open] { padding-bottom: 12px; }
+.advanced summary { cursor: pointer; padding: 10px 0; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.advanced[open] summary { margin-bottom: 4px; }
+.advanced label + label, .advanced label + .two { margin-top: 10px; }
+.size-inputs { display: flex; align-items: center; gap: 6px; }
+.size-inputs input { width: 100%; min-width: 0; }
+.dialog.form .switch-row { flex-direction: row; align-items: center; justify-content: space-between; align-self: end; height: 40px; }
+
+.dialog.form { max-height: calc(100vh - 40px); overflow-y: auto; overscroll-behavior: contain; }
