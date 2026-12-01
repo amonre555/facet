@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "ui-preview", "runtimeExecutable": "python3", "runtimeArgs": ["/private/tmp/claude-501/-Users-amon--claude-spares-spare-ZI5ADd/d53f4dc0-2eff-49c7-9cc3-6fb657c55d20/scratchpad/preview/serve.py", "/Users/amon/Documents/Developpement/pioche/app/ui", "/private/tmp/claude-501/-Users-amon--claude-spares-spare-ZI5ADd/d53f4dc0-2eff-49c7-9cc3-6fb657c55d20/scratchpad/preview"], "port": 5178 }
+  ]
+}
