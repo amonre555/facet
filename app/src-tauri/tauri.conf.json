@@ -14,11 +14,17 @@
         "width": 1180,
         "height": 760,
         "minWidth": 1000,
-        "minHeight": 660
+        "minHeight": 660,
+        "backgroundColor": "#0a0a0e",
+        "theme": "Dark"
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://cdn.modrinth.com https://launchercontent.mojang.com"
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: asset: http://asset.localhost https:",
+      "assetProtocol": {
+        "enable": true,
+        "scope": []
+      }
     }
   },
   "bundle": {

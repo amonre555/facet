@@ -97,18 +97,21 @@ pub async fn apply(client: &reqwest::Client, root: &Path, mut vanilla: VersionJs
                         sha1,
                         size: l.size,
                     }),
+                    classifiers: None,
                 }),
                 name: l.name,
                 rules: None,
+                natives: None,
+                extract: None,
         });
     }
     libraries.append(&mut vanilla.libraries);
     vanilla.libraries = libraries;
 
     vanilla.main_class = profile.main_class;
-    if let Some(args) = profile.arguments {
-        vanilla.arguments.jvm.extend(args.jvm);
-        vanilla.arguments.game.extend(args.game);
+    if let (Some(args), Some(base)) = (profile.arguments, vanilla.arguments.as_mut()) {
+        base.jvm.extend(args.jvm);
+        base.game.extend(args.game);
     }
     Ok(vanilla)
 }

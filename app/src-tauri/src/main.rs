@@ -43,21 +43,115 @@ async fn play(opts: PlayOptions) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn project_page(slug: String, game: String, kind: Option<launcher::Kind>) -> Result<launcher::ProjectPage, String> {
+    launcher::project_page(&slug, &game, kind.unwrap_or(launcher::Kind::Mod)).await.map_err(err)
+}
+
+#[tauri::command]
+async fn instance_files(instance: String, kind: launcher::Kind, game: String) -> Result<Vec<launcher::InstalledFile>, String> {
+    launcher::instance_files(&instance, kind, &game).await.map_err(err)
+}
+
+#[tauri::command]
+fn set_file_enabled(instance: String, kind: launcher::Kind, file: String, enabled: bool) -> Result<(), String> {
+    launcher::set_file_enabled(&instance, kind, &file, enabled).map_err(err)
+}
+
+#[tauri::command]
+fn trash_file(instance: String, kind: launcher::Kind, file: String) -> Result<(), String> {
+    launcher::trash_file(&instance, kind, &file).map_err(err)
+}
+
+#[tauri::command]
+async fn update_file(instance: String, kind: launcher::Kind, file: String, game: String) -> Result<String, String> {
+    launcher::update_file(&instance, kind, &file, &game).await.map_err(err)
+}
+
+#[tauri::command]
+async fn update_mods(instance: String, game: String, mods: Vec<String>) -> Result<(), String> {
+    launcher::update_mods(&instance, &game, &mods).await.map_err(err)
+}
+
+#[tauri::command]
+async fn install_pack(instance: String, kind: launcher::Kind, slug: String, game: String) -> Result<String, String> {
+    launcher::install_pack(&instance, kind, &slug, &game).await.map_err(err)
+}
+
+#[tauri::command]
+fn worlds(instance: String) -> Result<Vec<launcher::World>, String> {
+    launcher::worlds(&instance).map_err(err)
+}
+
+#[tauri::command]
+async fn backup_world(instance: String, folder: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || launcher::backup_world(&instance, &folder))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(|p| p.display().to_string())
+        .map_err(err)
+}
+
+#[tauri::command]
+fn screenshots(instance: String) -> Result<Vec<launcher::Screenshot>, String> {
+    launcher::screenshots(&instance).map_err(err)
+}
+
+#[tauri::command]
+fn trash_screenshot(instance: String, file: String) -> Result<(), String> {
+    launcher::trash_screenshot(&instance, &file).map_err(err)
+}
+
+/// Ouvre une capture d'écran dans le visualiseur du système.
+#[tauri::command]
+fn open_screenshot(instance: String, file: String) -> Result<(), String> {
+    if file.contains(['/', '\\']) || file.starts_with('.') || instance.contains(['/', '\\', '.']) {
+        return Err("invalid file".into());
+    }
+    let path = launcher::data_dir().join("instances").join(&instance).join("screenshots").join(&file);
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else if cfg!(windows) {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(opener).arg(&path).spawn().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn stop_game() -> bool {
+    launcher::stop_game()
+}
+
+#[tauri::command]
 async fn search_mods(
     query: String,
     game: String,
-    category: Option<String>,
+    kind: Option<launcher::Kind>,
+    filters: launcher::ModFilters,
     sort: String,
     offset: u32,
 ) -> Result<launcher::SearchResult, String> {
-    launcher::search_mods(&query, &game, category.as_deref(), &sort, offset)
+    launcher::search_mods(&query, &game, kind.unwrap_or(launcher::Kind::Mod), &filters, &sort, offset)
         .await
         .map_err(err)
 }
 
 #[tauri::command]
+async fn unavailable_mods(slugs: Vec<String>, game: String) -> Result<Vec<String>, String> {
+    launcher::unavailable_mods(&slugs, &game).await.map_err(err)
+}
+
+#[tauri::command]
 async fn mod_details(slugs: Vec<String>) -> Result<Vec<launcher::ModInfo>, String> {
     launcher::mod_details(&slugs).await.map_err(err)
+}
+
+/// Le pack de performance proposé par défaut aux nouvelles instances Fabric.
+#[tauri::command]
+fn perf_pack() -> Vec<String> {
+    launcher::PERF_PACK.iter().map(|s| s.to_string()).collect()
 }
 
 #[tauri::command]
@@ -78,13 +172,13 @@ fn delete_instance(id: String) -> Result<String, String> {
 /// Mémoire totale de la machine en Mo, pour borner le curseur de RAM.
 #[tauri::command]
 fn system_ram_mb() -> u64 {
-    #[cfg(target_os = "macos")]
-    if let Ok(out) = std::process::Command::new("sysctl").args(["-n", "hw.memsize"]).output() {
-        if let Ok(bytes) = String::from_utf8_lossy(&out.stdout).trim().parse::<u64>() {
-            return bytes / 1024 / 1024;
-        }
+    // mémoire physique totale, sur macOS, Windows et Linux ; 8 Go si on ne sait pas la lire
+    let Ok(mut sys) = sysinfo::System::new() else { return 8192 };
+    sys.refresh_memory();
+    match sys.total_memory() / 1024 / 1024 {
+        0 => 8192,
+        mb => mb,
     }
-    8192
 }
 
 #[tauri::command]
@@ -141,7 +235,10 @@ fn main() {
                 app.path().app_data_dir()?
             };
             std::fs::create_dir_all(&data)?;
-            launcher::set_data_dir(data.canonicalize()?);
+            let data = data.canonicalize()?;
+            // les captures d'écran s'affichent directement depuis le disque (protocole asset), seulement depuis ce dossier
+            let _ = app.asset_protocol_scope().allow_directory(data.join("instances"), true);
+            launcher::set_data_dir(data);
 
             // Chaque message du launcher part vers la fenêtre sous forme d'événement « launcher ».
             let handle = app.handle().clone();
@@ -158,8 +255,23 @@ fn main() {
             play,
             skin,
             system_ram_mb,
+            perf_pack,
+            stop_game,
+            instance_files,
+            project_page,
+            set_file_enabled,
+            trash_file,
+            update_file,
+            update_mods,
+            install_pack,
+            worlds,
+            backup_world,
+            screenshots,
+            trash_screenshot,
+            open_screenshot,
             search_mods,
             mod_details,
+            unavailable_mods,
             list_instances,
             save_instance,
             delete_instance,

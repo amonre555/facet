@@ -5,19 +5,27 @@ const $ = (id) => document.getElementById(id);
 const V = window.Voxel;
 const IS_MAC = /Mac/.test(navigator.platform);
 
+// Toutes les catégories de mods de Modrinth, dans l'ordre du site
 const CATEGORIES = [
-  ["optimization", "Optimization"],
-  ["utility", "Utility"],
-  ["decoration", "Decoration"],
   ["adventure", "Adventure"],
-  ["technology", "Technology"],
-  ["magic", "Magic"],
-  ["storage", "Storage"],
-  ["worldgen", "World gen"],
-  ["mobs", "Mobs"],
+  ["cursed", "Cursed"],
+  ["decoration", "Decoration"],
+  ["economy", "Economy"],
   ["equipment", "Equipment"],
   ["food", "Food"],
-  ["transportation", "Transport"],
+  ["game-mechanics", "Game mechanics"],
+  ["library", "Library"],
+  ["magic", "Magic"],
+  ["management", "Management"],
+  ["minigame", "Minigame"],
+  ["mobs", "Mobs"],
+  ["optimization", "Optimization"],
+  ["social", "Social"],
+  ["storage", "Storage"],
+  ["technology", "Technology"],
+  ["transportation", "Transportation"],
+  ["utility", "Utility"],
+  ["worldgen", "World generation"],
 ];
 const CAT_LABEL = Object.fromEntries(CATEGORIES);
 
@@ -33,6 +41,9 @@ const settings = {
   page: saved.page ?? "home",
   selected: saved.selected ?? null,
   migrated: saved.migrated ?? false,
+  packRestored: saved.packRestored ?? false,
+  // filtres de la page Mods, gardés d'une fois sur l'autre
+  modFilters: { categories: [], environment: null, openSource: false, hideInstalled: false, ...saved.modFilters },
 };
 const save = () => localStorage.setItem("facet.settings", JSON.stringify(settings));
 
@@ -44,13 +55,15 @@ const state = {
   busy: false,
   details: new Map(), // slug -> infos Modrinth
   view: "discover",
+  kind: "mod", // mod | resourcepack | shader
+  files: {}, // fichiers scannés par type : { mod: { inst, list } … }
   query: "",
-  category: null,
   sort: "relevance",
   hits: [],
   total: 0,
   searchSeq: 0,
   logLines: 0,
+  perfPack: [], // pack de performance par défaut (Sodium, Lithium…)
   editing: null, // instance en cours de modification (null = création)
   menuFor: null, // instance dont le menu « … » est ouvert
   running: null, // id de l'instance en cours de jeu
@@ -92,11 +105,53 @@ function formatDuration(sec) {
 const gb = (mb) => `${(mb / 1024).toFixed(mb % 1024 ? 1 : 0)} GB`;
 
 let toastTimer;
+/** Message temporaire : il tombe du haut avec un rebond, puis remonte en fondu. */
 function toast(msg) {
-  $("toast").textContent = msg;
-  $("toast").hidden = false;
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.remove("leaving");
+  t.hidden = true;
+  void t.offsetWidth; // relance l'animation d'arrivée même si un message était déjà affiché
+  t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => ($("toast").hidden = true), 2600);
+  toastTimer = setTimeout(() => {
+    t.classList.add("leaving");
+    toastTimer = setTimeout(() => ((t.hidden = true), t.classList.remove("leaving")), 220);
+  }, 2600);
+}
+
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+/**
+ * Fait défiler un nombre jusqu'à sa valeur (temps de jeu, nombre de mods…).
+ * Part de la dernière valeur affichée par cet élément, ou de 0.
+ */
+function countTo(node, value, format = String, from = node._count ?? 0) {
+  node._count = value;
+  cancelAnimationFrame(node._countRaf);
+  if (reduceMotion.matches || from === value) {
+    node.textContent = format(value);
+    return;
+  }
+  const start = performance.now(), dur = value > from ? 700 : 350;
+  const step = (now) => {
+    const k = Math.min(1, (now - start) / dur);
+    const eased = 1 - Math.pow(1 - k, 3);
+    node.textContent = format(Math.round(from + (value - from) * eased));
+    if (k < 1) node._countRaf = requestAnimationFrame(step);
+  };
+  node._countRaf = requestAnimationFrame(step);
+}
+
+const COUNT_FORMATS = { duration: formatDuration, plain: String };
+
+/** Les nombres marqués data-count d'une liste qui vient d'apparaître défilent depuis 0. */
+function countIn(container) {
+  for (const n of container.querySelectorAll("[data-count]")) {
+    const value = Number(n.dataset.count);
+    // une durée part d'une minute : « never played » ne doit pas clignoter au départ
+    if (value) countTo(n, value, COUNT_FORMATS[n.dataset.format] || String, n.dataset.format === "duration" ? Math.min(60, value) : 0);
+  }
 }
 
 const playerName = () => state.account || settings.pseudo || "Player";
@@ -114,6 +169,7 @@ function select(id) {
   settings.selected = id;
   save();
   state.hits = [];
+  state.files = {};
   renderInstances();
   if (!$("page-mods").hidden) renderMods();
 }
@@ -140,6 +196,14 @@ async function updateCurrent(changes) {
     toast(String(e));
   }
   renderInstances();
+}
+
+/** Ouvre la page Mods directement sur les mods installés de cette instance. */
+function openMods(inst, view = "installed") {
+  if (inst.id !== cur()?.id) select(inst.id);
+  state.kind = "mod";
+  state.view = view;
+  showPage("mods");
 }
 
 function instanceCard(inst) {
@@ -173,8 +237,8 @@ function instanceCard(inst) {
         el("span", { class: "mini" }, loaderLabel(inst.loader)),
         state.running === inst.id
           ? el("span", { class: "badge" }, "En jeu")
-          : el("span", { class: "stat" }, icon("clock"), formatDuration(inst.playtime_secs)),
-        inst.loader === "fabric" ? el("span", { class: "stat" }, icon("puzzle"), `${inst.mods.length}`) : null,
+          : el("span", { class: "stat" }, icon("clock"), el("span", { "data-count": inst.playtime_secs || 0, "data-format": "duration" }, formatDuration(inst.playtime_secs))),
+        inst.loader === "fabric" ? el("span", { class: "stat" }, icon("puzzle"), el("span", { "data-count": inst.mods.length }, `${inst.mods.length}`)) : null,
       ),
     ),
     el(
@@ -183,10 +247,19 @@ function instanceCard(inst) {
       selected
         ? el("button", { class: "btn small btn-light", onclick: stop(() => play()) }, icon("play"), "Play")
         : el("button", { class: "btn small", onclick: stop(() => select(inst.id)) }, "Select"),
+      el("button", { class: "btn small", title: "Mods, resource packs and shaders", onclick: stop(() => openMods(inst)) }, icon("puzzle"), "Mods"),
       el("button", { class: "icon-btn", title: "More actions", onclick: stop((e) => openCardMenu(inst, e.currentTarget)) }, icon("dots")),
     ),
   );
 }
+
+/** Page Mods : choisir l'instance à modifier sans quitter la page. */
+function fillModsInstance() {
+  const sel = $("mods-instance");
+  sel.replaceChildren(...state.instances.map((i) => el("option", { value: i.id }, `${i.name} — ${i.version} ${loaderLabel(i.loader)}`)));
+  sel.value = cur()?.id;
+}
+$("mods-instance").onchange = (e) => select(e.target.value);
 
 function formatLastPlayed(ts) {
   if (!ts) return "Never played";
@@ -204,7 +277,7 @@ function renderInstances() {
   // page Instances (filtrée par la recherche)
   const q = $("inst-search").value.trim().toLowerCase();
   const shown = state.instances.filter((i) => !q || `${i.name} ${i.version} ${i.loader}`.toLowerCase().includes(q));
-  $("inst-count").textContent = state.instances.length;
+  countTo($("inst-count"), state.instances.length);
   $("instance-grid").replaceChildren(
     ...(shown.length ? shown.map(instanceCard) : [el("p", { class: "empty-state" }, "No instance matches.")]),
   );
@@ -230,9 +303,9 @@ function renderInstances() {
   $("picker-meta").textContent = `${inst.version} · ${loaderLabel(inst.loader)} · ${extra}`;
   $("dock-play").title = `Play "${inst.name}"`;
 
-  $("vanilla-banner").hidden = inst.loader === "fabric";
-  $("mods-instance").textContent = inst.name;
-  $("installed-count").textContent = inst.mods.length;
+  $("vanilla-banner").hidden = inst.loader === "fabric" || state.kind === "resourcepack";
+  fillModsInstance();
+  countTo($("installed-count"), inst.mods.length);
 }
 
 /** Accueil : les 3 dernières instances jouées (celle en cours de jeu toujours en premier). */
@@ -249,8 +322,9 @@ function renderRecent() {
         "button",
         {
           class: `gem small${mode}`,
-          disabled: state.busy ? "" : null,
+          disabled: state.busy && !(isLaunching && state.playMode === "running") ? "" : null,
           onclick: () => {
+            if (isLaunching && state.playMode === "running") return askStop();
             select(inst.id);
             play();
           },
@@ -259,6 +333,7 @@ function renderRecent() {
         el("span", { class: isLaunching ? "js-play-label" : "" }, isLaunching ? state.playLabel : "PLAY"),
       );
       if (isLaunching) playBtn.style.setProperty("--p", state.progress || 0);
+      if (isLaunching && state.confirmStop) playBtn.classList.add("confirm-stop");
       return el(
         "div",
         { class: `recent-row${isRunning ? " running" : ""}`, ondblclick: () => (select(inst.id), play()) },
@@ -275,6 +350,7 @@ function renderRecent() {
           ),
         ),
         playBtn,
+        el("button", { class: "icon-btn", title: "Manage mods", onclick: () => openMods(inst) }, icon("puzzle")),
         el("button", { class: "icon-btn", title: "Edit instance", onclick: () => openEditor(inst) }, icon("settings")),
       );
     }),
@@ -297,7 +373,8 @@ function openInstMenu() {
     ),
     el("hr"),
     action("edit", "Edit instance", () => openEditor(cur())),
-    action("puzzle", "Manage mods", () => showPage("mods")),
+    action("puzzle", "Manage mods", () => openMods(cur())),
+    action("layers", "Worlds & screenshots", () => openInstanceContent(cur())),
     action("folder", "Open folder", openInstance),
     action("plus", "New instance", () => openEditor(null)),
   );
@@ -318,6 +395,43 @@ function fillVersionSelect(select, keep) {
     ...list.map((v) => el("option", { value: v.id }, v.id === state.versions.latest_release ? `${v.id} (latest)` : v.id)),
   );
   select.value = keep;
+}
+
+/** Fabric n'existe qu'à partir du snapshot 18w43b (1.14) ; la liste de Mojang va du plus récent au plus ancien. */
+function fabricOk(version) {
+  const list = state.versions?.versions;
+  if (!list) return true;
+  const i = list.findIndex((v) => v.id === version);
+  const cut = list.findIndex((v) => v.id === "18w43b");
+  return i === -1 || cut === -1 || i <= cut;
+}
+
+/** Dans l'éditeur : versions trop anciennes → Vanilla obligatoire. */
+function syncEditLoader() {
+  const ok = fabricOk($("edit-version").value);
+  $("edit-loader").querySelector('option[value="fabric"]').disabled = !ok;
+  if (!ok) $("edit-loader").value = "vanilla";
+  $("edit-loader-hint").hidden = ok;
+  $("edit-mods-label").hidden = !!state.editing || $("edit-loader").value !== "fabric";
+  checkEditCompat();
+}
+
+/** Éditeur : prévient si des mods de l'instance n'existent pas pour la version choisie. */
+async function checkEditCompat() {
+  const hint = $("edit-compat");
+  hint.hidden = true;
+  const inst = state.editing;
+  const version = $("edit-version").value;
+  if (!inst || $("edit-loader").value !== "fabric") return;
+  const slugs = wantedMods(inst);
+  const missing = await unavailableMods(slugs, version);
+  // l'utilisateur a pu changer de version pendant la vérification
+  if (state.editing !== inst || $("edit-version").value !== version || !missing.length) return;
+  await loadDetails(missing);
+  const names = missing.map(modName);
+  const list = names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.join(", ");
+  hint.textContent = `${missing.length === 1 ? "1 mod is" : `${missing.length} mods are`} not available for ${version} yet: ${list}. ${missing.length === 1 ? "It" : "They"} will be skipped.`;
+  hint.hidden = false;
 }
 
 // ---------- Menu « … » d'une carte ----------
@@ -345,6 +459,8 @@ $("card-menu").onclick = async (e) => {
     select(copy.id);
     toast("Instance duplicated (settings and mods, without worlds)");
   } else if (act === "folder") invoke("open_folder", { sub: `instances/${inst.id}` });
+  else if (act === "content") openInstanceContent(inst);
+  else if (act === "mods") openMods(inst);
   else if (act === "delete") {
     state.menuFor = inst;
     $("delete-name").textContent = inst.name;
@@ -353,6 +469,11 @@ $("card-menu").onclick = async (e) => {
 };
 
 $("delete-cancel").onclick = () => ($("delete-modal").hidden = true);
+$("relogin-cancel").onclick = () => ($("relogin-modal").hidden = true);
+$("relogin-confirm").onclick = () => {
+  $("relogin-modal").hidden = true;
+  login();
+};
 $("delete-confirm").onclick = async () => {
   const inst = state.menuFor;
   $("delete-modal").hidden = true;
@@ -385,6 +506,8 @@ function openEditor(inst) {
   $("edit-name").value = base.name;
   fillVersionSelect($("edit-version"), base.version);
   $("edit-loader").value = base.loader;
+  $("edit-mods").value = "perf";
+  syncEditLoader();
   $("edit-ram").replaceChildren(
     el("option", { value: "" }, `Default (${gb(settings.ram)})`),
     ...[2048, 3072, 4096, 6144, 8192, 12288, 16384]
@@ -403,7 +526,11 @@ function updateEditIcon() {
   $("edit-icon").src = V.icon(seed);
 }
 $("edit-name").oninput = updateEditIcon;
-$("edit-loader").onchange = updateEditIcon;
+$("edit-loader").onchange = () => {
+  updateEditIcon();
+  syncEditLoader();
+};
+$("edit-version").onchange = syncEditLoader;
 $("edit-cancel").onclick = () => ($("edit-modal").hidden = true);
 
 $("edit-form").onsubmit = async (e) => {
@@ -416,7 +543,7 @@ $("edit-form").onsubmit = async (e) => {
   }
   const creating = !state.editing;
   const inst = {
-    ...(state.editing || { id: "", mods: [] }),
+    ...(state.editing || { id: "", mods: $("edit-mods").value === "perf" ? [...state.perfPack] : [] }),
     name,
     version: $("edit-version").value,
     loader: $("edit-loader").value,
@@ -440,7 +567,7 @@ async function createDefault(from = {}) {
     name: from.name || "My instance",
     version: from.version || state.versions?.latest_release || "26.3",
     loader: from.loader || "fabric",
-    mods: from.mods || [],
+    mods: from.mods || [...state.perfPack],
     ram_mb: null,
   });
   settings.selected = inst.id;
@@ -465,21 +592,90 @@ async function migrateOldSettings() {
   save();
 }
 
+/** Une seule fois : remet le pack de performance dans les instances Fabric restées sans aucun mod. */
+async function restorePackOnce() {
+  if (settings.packRestored) return;
+  for (const inst of state.instances) {
+    if (inst.loader === "fabric" && !inst.mods.length) {
+      try {
+        await persist({ ...inst, mods: [...state.perfPack] });
+      } catch (e) {
+        log(`Performance pack not restored for ${inst.name}: ${e}`);
+      }
+    }
+  }
+  settings.packRestored = true;
+  save();
+}
+
 // ---------- Navigation ----------
 
+/** Fait apparaître les enfants d'une liste l'un après l'autre (au changement de page, pas à chaque mise à jour). */
+function stagger(container) {
+  if (!container) return;
+  [...container.children].forEach((c, i) => c.style.setProperty("--i", i));
+  container.classList.remove("stagger-in");
+  void container.offsetWidth; // relance l'animation
+  container.classList.add("stagger-in");
+  countIn(container);
+  clearTimeout(container._stagger);
+  container._stagger = setTimeout(() => container.classList.remove("stagger-in"), 1000);
+}
+
+/** Le trait blanc de la barre latérale glisse jusqu'à la page ouverte. */
+function moveRailIndicator(animate = true) {
+  const bar = $("rail-indicator");
+  const item = document.querySelector('.rail-item[data-page][aria-current="page"]');
+  if (!bar || !item) return;
+  bar.classList.toggle("no-anim", !animate);
+  bar.style.transform = `translateY(${item.offsetTop + item.offsetHeight / 2 - 10}px)`;
+  bar.hidden = false;
+}
+
+const STAGGERED = { home: ["recent-list", "news"], instances: ["instance-grid"], settings: [], store: ["season-items", "store-grid"] };
+
 function showPage(page) {
+  const changed = settings.page !== page || !showPage.done;
+  showPage.done = true;
   settings.page = page;
   save();
   for (const n of document.querySelectorAll(".rail-item[data-page]")) {
     if (n.dataset.page === page) n.setAttribute("aria-current", "page");
     else n.removeAttribute("aria-current");
   }
+  moveRailIndicator(!!showPage.railReady);
+  showPage.railReady = true;
   for (const p of document.querySelectorAll(".page")) p.hidden = p.id !== `page-${page}`;
   $("account-menu").hidden = true;
   document.body.classList.toggle("on-home", page === "home");
   closeInstMenu();
-  if (page === "mods") renderMods();
+  storeShown(page === "store"); // la 3D de la boutique ne tourne que sur sa page
+  if (changed) for (const id of STAGGERED[page] || []) stagger($(id));
+  if (page === "mods") {
+    state.animateGrid = changed;
+    renderMods();
+  }
 }
+
+/**
+ * Mods de la liste qui n'existent pas pour Fabric `version` (ils seront ignorés au lancement).
+ * Résultat gardé en mémoire ; hors connexion, on ne signale rien.
+ */
+const compatCache = new Map();
+async function unavailableMods(slugs, version) {
+  if (!slugs.length || !fabricOk(version)) return [];
+  const key = `${version}|${[...slugs].sort().join(",")}`;
+  if (!compatCache.has(key)) {
+    try {
+      compatCache.set(key, await invoke("unavailable_mods", { slugs, game: version }));
+    } catch (e) {
+      console.warn(e);
+      return [];
+    }
+  }
+  return compatCache.get(key);
+}
+const modName = (slug) => state.details.get(slug)?.title || slug;
 
 async function loadDetails(slugs) {
   const missing = slugs.filter((s) => !state.details.has(s));
@@ -502,10 +698,12 @@ async function setInstalled(slug, on, title = slug) {
 }
 
 function installButton(m) {
+  if (state.kind !== "mod") return packButton(m);
   const installed = cur().mods.includes(m.slug);
+  const just = installed && state.justInstalled === m.slug;
   const btn = el(
     "button",
-    { class: `btn small ${installed ? "is-installed" : "btn-light"}` },
+    { class: `btn small ${installed ? "is-installed" : "btn-light"}${just ? " just-installed" : ""}` },
     icon(installed ? "check" : "download"),
     installed ? "Installed" : "Install",
   );
@@ -513,7 +711,11 @@ function installButton(m) {
   btn.addEventListener("mouseleave", () => installed && (btn.lastChild.textContent = "Installed"));
   btn.addEventListener("click", async () => {
     await setInstalled(m.slug, !installed, m.title);
+    state.justInstalled = installed ? null : m.slug;
+    clearTimeout(state.justTimer);
+    state.justTimer = setTimeout(() => (state.justInstalled = null), 900);
     renderMods(false);
+    if (!$("project-modal").hidden && project.page) renderProject(); // bouton de la page de détail
   });
   return btn;
 }
@@ -529,16 +731,16 @@ function modIcon(m, cls) {
 }
 
 function modCard(m) {
-  const installed = cur().mods.includes(m.slug);
+  const installed = state.kind === "mod" ? cur().mods.includes(m.slug) : !!packFile(m.slug);
   const tags = (m.categories || []).filter((c) => CAT_LABEL[c]).slice(0, 3).map((c) => CAT_LABEL[c]);
   return el(
     "article",
-    { class: `mod-card${installed ? " installed" : ""}` },
-    modIcon(m, "mod-icon"),
+    { class: `mod-card${installed ? " installed" : ""}${installed && state.justInstalled === m.slug ? " just-installed" : ""}` },
+    el("button", { class: "icon-link", title: "Details", onclick: () => openProject(m.slug) }, modIcon(m, "mod-icon")),
     el(
       "div",
       { class: "mod-body" },
-      el("h3", {}, m.title, m.author ? el("span", { class: "by" }, `by ${m.author}`) : null),
+      el("h3", {}, el("button", { class: "file-title", onclick: () => openProject(m.slug) }, m.title), m.author ? el("span", { class: "by" }, `by ${m.author}`) : null),
       el("p", { title: m.description }, m.description),
       el(
         "div",
@@ -551,25 +753,66 @@ function modCard(m) {
   );
 }
 
-function renderCategories() {
+// ---------- Filtres (comme sur Modrinth) ----------
+
+const filters = () => settings.modFilters;
+const activeFilterCount = () => {
+  const f = filters();
+  return f.categories.length + (f.environment ? 1 : 0) + (f.openSource ? 1 : 0) + (f.hideInstalled ? 1 : 0);
+};
+
+/** Change les filtres, les garde, et relance la recherche (sauf « masquer les installés », fait sur place). */
+function setFilters(changes) {
+  const before = filters();
+  settings.modFilters = { ...before, ...changes };
+  save();
+  renderFilters();
+  const onlyLocal = Object.keys(changes).every((k) => k === "hideInstalled");
+  if (onlyLocal) {
+    state.animateGrid = true;
+    renderMods(false);
+  } else search(true);
+}
+
+function clearFilters() {
+  setFilters({ categories: [], environment: null, openSource: false, hideInstalled: false });
+}
+
+function renderFilters() {
+  const f = filters();
   $("categories").replaceChildren(
-    ...CATEGORIES.map(([id, label]) =>
-      el(
+    ...CATEGORIES.map(([id, label]) => {
+      const on = f.categories.includes(id);
+      return el(
         "button",
         {
-          class: "chip",
-          "aria-pressed": String(state.category === id),
-          onclick: () => {
-            state.category = state.category === id ? null : id;
-            renderCategories();
-            search(true);
-          },
+          class: "filter-cat",
+          "aria-pressed": String(on),
+          onclick: () =>
+            setFilters({ categories: on ? f.categories.filter((c) => c !== id) : [...f.categories, id] }),
         },
+        el("span", { class: "tick" }, icon("check")),
         label,
-      ),
-    ),
+      );
+    }),
   );
+  for (const b of document.querySelectorAll("#env-filter [data-env]")) {
+    b.setAttribute("aria-selected", String((b.dataset.env || null) === f.environment));
+  }
+  $("open-source").checked = f.openSource;
+  $("hide-installed").checked = f.hideInstalled;
+  const n = activeFilterCount();
+  $("filter-count").textContent = n;
+  $("filter-count").hidden = !n;
+  $("filters-clear").hidden = !n;
 }
+
+for (const b of document.querySelectorAll("#env-filter [data-env]")) {
+  b.onclick = () => setFilters({ environment: b.dataset.env || null });
+}
+$("open-source").onchange = (e) => setFilters({ openSource: e.target.checked });
+$("hide-installed").onchange = (e) => setFilters({ hideInstalled: e.target.checked });
+$("filters-clear").onclick = clearFilters;
 
 async function search(reset) {
   const version = cur()?.version;
@@ -581,10 +824,17 @@ async function search(reset) {
     $("load-more").hidden = true;
   }
   try {
+    if (state.kind !== "mod") await loadFiles(false).catch(() => {}); // pour savoir ce qui est déjà installé
+    const isMod = state.kind === "mod";
     const res = await invoke("search_mods", {
       query: state.query,
       game: version,
-      category: state.category,
+      kind: state.kind,
+      filters: {
+        categories: isMod ? filters().categories : [],
+        environment: isMod ? filters().environment : null,
+        open_source: filters().openSource,
+      },
       sort: state.sort,
       offset: state.hits.length,
     });
@@ -592,6 +842,7 @@ async function search(reset) {
     for (const h of res.hits) state.details.set(h.slug, h);
     state.hits = reset ? res.hits : state.hits.concat(res.hits);
     state.total = res.total;
+    if (reset) state.animateGrid = true;
     renderMods(false);
   } catch (e) {
     if (seq !== state.searchSeq) return;
@@ -599,33 +850,53 @@ async function search(reset) {
   }
 }
 
+/** Ajoute les mods du pack de performance qui manquent, sans retirer ceux choisis à la main. */
+async function restorePack() {
+  const mods = [...new Set([...cur().mods, ...state.perfPack])];
+  await updateCurrent({ mods });
+  renderMods(false);
+  toast("Performance pack restored");
+}
+
 async function renderMods(fetch = true) {
   const inst = cur();
   for (const b of document.querySelectorAll("[data-view]")) b.setAttribute("aria-selected", String(b.dataset.view === state.view));
-  $("installed-count").textContent = inst.mods.length;
-  $("mods-instance").textContent = inst.name;
-  $("categories").hidden = state.view !== "discover";
+  for (const b of document.querySelectorAll("[data-kind]")) b.setAttribute("aria-selected", String(b.dataset.kind === state.kind));
+  const isMod = state.kind === "mod";
+  const fileCount = state.files[state.kind]?.inst === inst.id ? state.files[state.kind].list.length : null;
+  countTo($("installed-count"), isMod ? inst.mods.length : fileCount ?? 0);
+  fillModsInstance();
+  $("mod-search").placeholder = KINDS[state.kind].search;
+  // Fabric : obligatoire pour les mods, et pour Iris (shaders) ; inutile pour les packs de ressources
+  $("vanilla-banner").hidden = inst.loader === "fabric" || state.kind === "resourcepack";
+  $("vanilla-text").textContent = isMod ? "Mods only work with Fabric." : "Shaders need Fabric (Facet adds Iris to run them).";
+  for (const g of document.querySelectorAll(".filter-group.mods-only")) g.hidden = !isMod;
+  $("filters").hidden = state.view !== "discover";
+  $("mods-body").classList.toggle("no-filters", state.view !== "discover");
   $("mod-sort").hidden = state.view !== "discover";
   const grid = $("mod-grid");
 
   if (state.view === "installed") {
-    $("load-more").hidden = true;
-    $("results-info").replaceChildren(
-      `${inst.mods.length} mod(s) installed when "${inst.name}" (${inst.version}) launches, plus their dependencies.`,
-    );
-    await loadDetails(inst.mods);
-    const list = inst.mods.map((s) => state.details.get(s) || { slug: s, title: s, description: "", downloads: 0, categories: [] });
-    grid.replaceChildren(
-      ...(list.length ? list.map(modCard) : [el("p", { class: "empty-state" }, "No mods yet. Go to Discover to add some.")]),
-    );
-    return;
+    state.animateGrid = false;
+    return renderInstalled(fetch);
   }
 
   if (fetch) return search(true);
-  $("results-info").textContent = state.total ? `${formatCount(state.total)} mods for Fabric ${inst.version}` : "";
-  grid.replaceChildren(
-    ...(state.hits.length ? state.hits.map(modCard) : [el("p", { class: "empty-state" }, "No mods found for this search.")]),
-  );
+  // « masquer les installés » se fait ici ; le mod qu'on vient d'installer reste le temps de voir sa coche
+  const isInstalled = (m) => (isMod ? inst.mods.includes(m.slug) : !!packFile(m.slug));
+  const shown = filters().hideInstalled
+    ? state.hits.filter((m) => !isInstalled(m) || m.slug === state.justInstalled)
+    : state.hits;
+  const hidden = state.hits.length - shown.length;
+  $("results-info").textContent = state.total
+    ? `${formatCount(state.total)} ${KINDS[state.kind].many} for ${isMod ? "Fabric " : ""}${inst.version}${hidden ? ` · ${hidden} installed hidden` : ""}`
+    : "";
+  const empty = activeFilterCount()
+    ? el("div", { class: "empty-state" }, "Nothing matches these filters. ", el("button", { class: "link", onclick: clearFilters }, "Clear filters"))
+    : el("p", { class: "empty-state" }, "No mods found for this search.");
+  grid.replaceChildren(...(shown.length ? shown.map(modCard) : [empty]));
+  if (state.animateGrid) stagger(grid);
+  state.animateGrid = false;
   $("load-more").hidden = state.hits.length >= state.total;
 }
 
@@ -633,12 +904,10 @@ async function renderMods(fetch = true) {
 
 function renderAccount() {
   const name = playerName();
-  const avatar = V.avatar(name);
-  for (const id of ["chip-avatar", "settings-avatar"]) $(id).src = avatar;
+  setAvatar(state.face || V.avatar(name));
   $("chip-name").textContent = name;
-  $("welcome-avatar").src = avatar;
   $("welcome-name").textContent = name;
-  $("hero-name").textContent = name;
+  nameTag($("hero-name"), name);
   $("chip-kind").textContent = state.account ? "Microsoft account" : "Offline";
   $("menu-name").textContent = name;
   $("menu-kind").textContent = state.account ? "Microsoft account" : "Offline (singleplayer only)";
@@ -659,9 +928,65 @@ async function loadSkin() {
     skin = state.account ? await invoke("skin") : null;
   } catch (e) {
     log(`Skin: ${e}`);
+    // au démarrage, on prévient tout de suite plutôt qu'au moment de jouer
+    if (String(e).includes("Microsoft session expired")) $("relogin-modal").hidden = false;
   }
-  const url = skin ? `data:image/png;base64,${btoa(String.fromCharCode(...skin.png))}` : null;
-  state.player.setSkin(url, skin?.slim);
+  if (skin?.session_expired) $("relogin-modal").hidden = false;
+  const png = (bytes) => (bytes ? `data:image/png;base64,${btoa(String.fromCharCode(...bytes))}` : null);
+  state.skin = { url: png(skin?.png), slim: !!skin?.slim, cape: png(skin?.cape) };
+  state.player.setSkin(state.skin.url, state.skin.slim, state.skin.cape);
+  applyCosmetics(); // cape ou ailes de la boutique
+  try {
+    state.face = await faceFromSkin(state.skin.url || FacetSkin.facetSkin());
+    setAvatar(state.face);
+  } catch (e) {
+    log(`Avatar: ${e}`);
+  }
+}
+
+/**
+ * Survol de la tuile Facet : toutes les animations du cristal passent progressivement à ×2.2
+ * (et reviennent à ×1 en sortant). On change la vitesse de lecture, pas la durée CSS,
+ * donc chaque animation garde sa position et rien ne saute.
+ */
+function crystalSpeed(tile) {
+  const anims = () => tile.querySelector(".crystal").getAnimations({ subtree: true });
+  let rate = 1, target = 1, raf = 0;
+  const step = () => {
+    rate += (target - rate) * 0.08;
+    if (Math.abs(target - rate) < 0.01) rate = target;
+    for (const a of anims()) a.playbackRate = rate;
+    raf = rate === target ? 0 : requestAnimationFrame(step);
+  };
+  const go = (t) => {
+    target = t;
+    if (!raf) raf = requestAnimationFrame(step);
+  };
+  tile.addEventListener("mouseenter", () => go(2.2));
+  tile.addEventListener("mouseleave", () => go(1));
+}
+
+function setAvatar(src) {
+  for (const id of ["chip-avatar", "settings-avatar", "welcome-avatar"]) $(id).src = src;
+}
+
+/** La tête du skin (visage 8×8 + couche chapeau), agrandie sans flou. */
+function faceFromSkin(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const S = 64;
+      const c = document.createElement("canvas");
+      c.width = c.height = S;
+      const g = c.getContext("2d");
+      g.imageSmoothingEnabled = false;
+      g.drawImage(img, 8, 8, 8, 8, 0, 0, S, S);
+      g.drawImage(img, 40, 8, 8, 8, 0, 0, S, S); // chapeau / cheveux par-dessus
+      resolve(c.toDataURL());
+    };
+    img.onerror = () => reject("skin image unreadable");
+    img.src = url;
+  });
 }
 
 async function login() {
@@ -686,6 +1011,7 @@ async function logout() {
   $("account-menu").hidden = true;
   await invoke("logout");
   state.account = null;
+  state.face = null;
   renderAccount();
   loadSkin();
 }
@@ -723,8 +1049,12 @@ function setStatus(text, isError = false) {
 function setPlay(mode) {
   // mode : idle | loading | running
   state.busy = mode !== "idle";
+  clearTimeout(state.confirmStop);
+  state.confirmStop = null;
   for (const b of playButtons()) {
-    b.disabled = mode !== "idle";
+    b.disabled = mode === "loading";
+    b.classList.remove("confirm-stop");
+    b.title = mode === "running" ? "Click to stop the game" : "";
     b.classList.toggle("running", mode === "running");
     b.classList.toggle("loading", mode === "loading");
   }
@@ -736,10 +1066,13 @@ function setPlay(mode) {
   $("console-dot").className = `dot${mode === "loading" ? " busy" : mode === "running" ? " running" : ""}`;
 }
 
+const LOG_KEEP = 3000; // lignes gardées dans le journal (les logs du jeu sont longs)
 function log(line) {
   const l = $("log");
-  l.textContent += line + "\n";
-  l.scrollTop = l.scrollHeight;
+  const atBottom = l.scrollHeight - l.scrollTop - l.clientHeight < 40;
+  l.append(line + "\n");
+  while (l.childNodes.length > LOG_KEEP) l.firstChild.remove();
+  if (atBottom) l.scrollTop = l.scrollHeight; // on ne fait pas sauter la lecture si tu remontes
   $("console-count").textContent = ++state.logLines;
 }
 
@@ -766,6 +1099,12 @@ listen("launcher", ({ payload: e }) => {
       $("login-url").textContent = e.url;
       $("login-modal").hidden = false;
       break;
+    case "game_log":
+      log(e.line);
+      break;
+    case "crashed":
+      showCrash(e);
+      break;
     case "started":
       setProgress(0);
       setStatus(`"${state.launching?.name}" is running, have fun!`);
@@ -776,33 +1115,71 @@ listen("launcher", ({ payload: e }) => {
   }
 });
 
-async function play() {
+/** Pendant une partie, le bouton sert à arrêter le jeu : un premier clic demande confirmation. */
+function askStop() {
+  if (state.playMode !== "running") return;
+  if (state.confirmStop) {
+    clearTimeout(state.confirmStop);
+    state.confirmStop = null;
+    setPlayLabel("STOPPING…");
+    for (const b of playButtons()) (b.disabled = true), b.classList.remove("confirm-stop");
+    invoke("stop_game");
+    return;
+  }
+  for (const b of playButtons()) b.classList.add("confirm-stop");
+  setPlayLabel("STOP?");
+  state.confirmStop = setTimeout(() => {
+    state.confirmStop = null;
+    for (const b of playButtons()) b.classList.remove("confirm-stop");
+    if (state.playMode === "running") setPlayLabel("PLAYING");
+  }, 3000);
+}
+
+async function play(opts = {}) {
+  if (opts instanceof Event) opts = {};
+  if (state.playMode === "running") return askStop();
   if (state.busy) return;
   const inst = cur();
   state.launching = inst;
   setPlay("loading");
   setProgress(0);
-  log(`— ${inst.name} (${inst.version}, ${loaderLabel(inst.loader)}) —`);
+  log(`— ${inst.name} (${inst.version}, ${loaderLabel(inst.loader)})${opts.label ? ` → ${opts.label}` : ""} —`);
+  if (inst.loader === "fabric") {
+    // sans bloquer le lancement : la liste est souvent déjà en mémoire
+    unavailableMods(wantedMods(inst), inst.version).then(async (missing) => {
+      if (!missing.length) return;
+      await loadDetails(missing);
+      const names = missing.map(modName).join(", ");
+      toast(`Skipped (not available for ${inst.version}): ${names}`);
+    });
+  }
   try {
     await invoke("play", {
       opts: {
         instance: inst.id,
         version: inst.version,
-        fabric: inst.loader === "fabric",
-        mods: inst.mods,
+        fabric: inst.loader === "fabric" && fabricOk(inst.version),
+        mods: inst.loader === "fabric" && !fabricOk(inst.version) ? [] : wantedMods(inst),
+        quick_play: opts.quickPlay || null,
         ram_mb: inst.ram_mb || settings.ram,
         offline_name: state.account ? null : settings.pseudo || "Player",
       },
     });
     setStatus("");
   } catch (err) {
-    setStatus(String(err), true);
     log(`ERREUR : ${err}`);
-    toggleConsole(true);
+    if (String(err).includes("Microsoft session expired")) {
+      setStatus("Microsoft session expired: sign in again.", true);
+      $("relogin-modal").hidden = false;
+    } else {
+      setStatus(String(err), true);
+      toggleConsole(true);
+    }
   } finally {
     setPlay("idle");
     setProgress(0);
     state.running = null;
+    state.files = {}; // le lancement a pu changer les mods sur le disque
     // le temps de jeu est enregistré par le Rust : on relit les instances
     await reloadInstances();
     renderInstances();
@@ -840,7 +1217,7 @@ document.addEventListener(
   "click",
   (e) => {
     const b = e.target.closest(".gem");
-    if (b && !b.disabled && !state.busy) burst(b);
+    if (b && !b.disabled && !state.busy && state.playMode !== "running") burst(b);
   },
   true,
 );
@@ -891,6 +1268,15 @@ $("mod-sort").onchange = (e) => {
   state.sort = e.target.value;
   search(true);
 };
+for (const b of document.querySelectorAll("[data-kind]")) {
+  b.onclick = () => {
+    if (state.kind === b.dataset.kind) return;
+    state.kind = b.dataset.kind;
+    state.hits = [];
+    state.animateGrid = true;
+    renderMods(true);
+  };
+}
 for (const b of document.querySelectorAll("[data-view]")) {
   b.onclick = () => {
     state.view = b.dataset.view;
@@ -910,7 +1296,7 @@ document.addEventListener("keydown", (e) => {
     quickSearch();
   }
   if (e.key === "Escape") {
-    for (const id of ["account-menu", "card-menu", "inst-menu", "login-modal", "edit-modal", "delete-modal", "news-modal"]) $(id).hidden = true;
+    for (const id of ["account-menu", "card-menu", "inst-menu", "login-modal", "edit-modal", "delete-modal", "relogin-modal", "news-modal"]) $(id).hidden = true;
     toggleConsole(false);
     FacetSelect.close();
   }
@@ -945,6 +1331,65 @@ $("console-copy").onclick = async () => {
   toast("Log copied");
 };
 
+// ---------- Crash du jeu ----------
+
+const crash = { data: null, tab: "report", inst: null };
+
+/** Une phrase pour dire ce qui s'est passé, tirée du rapport de crash ou des dernières lignes du log. */
+function crashSummary(c) {
+  const text = c.report || c.log_tail || "";
+  const desc = text.match(/^Description: (.+)$/m)?.[1];
+  const error = text.match(/^((?:[\w$]+\.)+[\w$]*(?:Exception|Error)\b.*)$/m)?.[1];
+  const parts = [];
+  if (desc) parts.push(desc);
+  if (error) parts.push(error.length > 160 ? error.slice(0, 160) + "…" : error);
+  if (/Incompatible mods? found|mod resolution|requires .* which is missing/i.test(text)) {
+    parts.push("A mod is missing a dependency or doesn't support this version.");
+  }
+  return parts.join(" — ") || `Exit code ${c.code ?? "unknown"}.`;
+}
+
+function renderCrash() {
+  const c = crash.data;
+  const hasReport = !!c.report;
+  if (!hasReport) crash.tab = "log";
+  for (const b of document.querySelectorAll("[data-crash]")) {
+    b.setAttribute("aria-selected", String(b.dataset.crash === crash.tab));
+    b.disabled = b.dataset.crash === "report" && !hasReport;
+  }
+  $("crash-text").textContent = crash.tab === "report" ? c.report : c.log_tail || "(no output)";
+  $("crash-text").scrollTop = crash.tab === "log" ? $("crash-text").scrollHeight : 0;
+}
+
+function showCrash(c) {
+  crash.data = c;
+  crash.inst = state.launching;
+  crash.tab = c.report ? "report" : "log";
+  $("crash-name").textContent = crash.inst?.name || "Minecraft";
+  $("crash-summary").textContent = crashSummary(c);
+  renderCrash();
+  $("crash-modal").hidden = false;
+}
+
+for (const b of document.querySelectorAll("[data-crash]")) {
+  b.onclick = () => {
+    crash.tab = b.dataset.crash;
+    renderCrash();
+  };
+}
+$("crash-copy").onclick = async () => {
+  const c = crash.data;
+  const text = [`Facet — ${crash.inst?.name ?? ""} (${crash.inst?.version ?? ""}, ${crash.inst ? loaderLabel(crash.inst.loader) : ""})`,
+    `Mods: ${crash.inst?.mods.join(", ") || "none"}`, "", c.report || "", "---- Last log lines ----", c.log_tail].join("\n");
+  await navigator.clipboard.writeText(text);
+  toast("Crash report copied");
+};
+$("crash-folder").onclick = () => {
+  const id = crash.inst?.id;
+  if (id) invoke("open_folder", { sub: `instances/${id}/${crash.data.report ? "crash-reports" : "logs"}` });
+};
+$("crash-close").onclick = () => ($("crash-modal").hidden = true);
+
 // ---------- Actualités (notes de version Minecraft Java) ----------
 
 const news = { items: [] };
@@ -960,6 +1405,7 @@ async function loadNews() {
   try {
     news.items = await invoke("news");
     renderNews();
+    if (settings.page === "home") stagger($("news"));
   } catch (e) {
     $("news").replaceChildren(el("p", { class: "empty-state" }, `News unavailable: ${e}`));
   }
@@ -1046,10 +1492,13 @@ window.addEventListener("unhandledrejection", (e) => log(`UI error: ${e.reason}`
 
 (async function init() {
   FacetSelect.enhanceAll();
+  const tile = document.querySelector(".brand-tile");
+  if (tile) crystalSpeed(tile);
   setPlay("idle");
   $("pseudo").value = settings.pseudo;
   $("snapshots").checked = settings.snapshots;
 
+  state.perfPack = await invoke("perf_pack");
   const totalRam = await invoke("system_ram_mb");
   state.ramMax = Math.max(2048, Math.floor((totalRam * 0.75) / 512) * 512);
   $("ram").max = state.ramMax;
@@ -1064,7 +1513,7 @@ window.addEventListener("unhandledrejection", (e) => log(`UI error: ${e.reason}`
   state.account = await invoke("account");
   renderAccount();
   renderRam();
-  renderCategories();
+  renderFilters();
 
   try {
     state.versions = await invoke("versions");
@@ -1073,18 +1522,22 @@ window.addEventListener("unhandledrejection", (e) => log(`UI error: ${e.reason}`
   }
   await reloadInstances();
   await migrateOldSettings();
+  await restorePackOnce();
   if (!state.instances.length) await createDefault();
   if (!state.instances.some((i) => i.id === settings.selected)) settings.selected = state.instances[0].id;
   save();
 
   try {
     state.player = FacetSkin.mount($("player-3d"), document.querySelector(".hero"));
+    // il regarde le bouton PLAY quand la souris passe dessus
+    $("play").addEventListener("mouseenter", () => state.player.lookAt($("play")));
+    $("play").addEventListener("mouseleave", () => state.player.lookAt(null));
     loadSkin();
   } catch (e) {
     log(`3D player unavailable: ${e}`);
   }
   renderInstances();
-  showPage(["home", "instances", "mods", "settings"].includes(settings.page) ? settings.page : "home");
+  showPage("home"); // on ouvre toujours sur la page du bouton PLAY
   loadNews();
   loadDetails(cur().mods);
 })();

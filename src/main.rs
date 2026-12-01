@@ -55,13 +55,14 @@ async fn main() -> Result<()> {
                 mods,
                 ram_mb,
                 instance: None,
+                quick_play: None,
                 offline_name: (cmd == "offline")
                     .then(|| args.get(2).cloned().unwrap_or("Player".into())),
             })
             .await?;
         }
         _ => println!(
-            "Usage:\n  launcher list\n  launcher login\n  launcher logout\n  launcher launch [version]\n  launcher offline [version] [username]\n\nlaunch/offline options:\n  --fabric           Fabric, without mods\n  --mods a,b,c       Fabric + these Modrinth mods (slugs)\n  --ram 4096         Max game memory in MB"
+            "Usage:\n  launcher list\n  launcher login\n  launcher logout\n  launcher launch [version]\n  launcher offline [version] [username]\n\nlaunch/offline options:\n  --fabric           Fabric + performance pack (Sodium, Lithium…)\n  --mods a,b,c       Fabric + these Modrinth mods (slugs)\n  --ram 4096         Max game memory in MB"
         ),
     }
     Ok(())

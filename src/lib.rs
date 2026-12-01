@@ -6,6 +6,7 @@ mod download;
 mod fabric;
 pub mod instances;
 mod launch;
+mod content;
 mod mods;
 mod mojang;
 mod news;
@@ -132,7 +133,42 @@ async fn install(client: &reqwest::Client, entry: &ManifestEntry, with_fabric: b
         });
     }
     classpath.push(client_jar);
+
+    // Natives des anciennes versions (avant 1.19) : des jars à part, à extraire avant le lancement.
+    let mut native_jars: Vec<(PathBuf, Vec<String>)> = Vec::new();
+    for lib in &version.libraries {
+        if !rules_allow(lib.rules.as_deref()) {
+            continue;
+        }
+        let Some(classifier) = lib.natives.as_ref().and_then(|n| n.get(current_os())) else {
+            continue;
+        };
+        let classifier = classifier.replace("${arch}", if cfg!(target_pointer_width = "64") { "64" } else { "32" });
+        let Some(artifact) = lib
+            .downloads
+            .as_ref()
+            .and_then(|d| d.classifiers.as_ref())
+            .and_then(|c| c.get(&classifier))
+        else {
+            continue;
+        };
+        let rel = artifact.path.clone().unwrap_or_else(|| maven_path(&format!("{}:{classifier}", lib.name)));
+        let path = root.join("libraries").join(rel);
+        if native_jars.iter().any(|(p, _)| p == &path) {
+            continue; // certaines versions listent deux fois le même jar
+        }
+        native_jars.push((path.clone(), lib.extract.as_ref().map(|e| e.exclude.clone()).unwrap_or_default()));
+        jobs.push(Job {
+            url: artifact.url.clone(),
+            path,
+            sha1: artifact.sha1.clone(),
+            size: artifact.size,
+        });
+    }
     download_all(client, "Client + libraries", jobs).await?;
+    if !native_jars.is_empty() {
+        extract_natives(&native_jars, &version_dir.join("natives"))?;
+    }
 
     // 2) Assets (partagés entre toutes les versions, rangés par hash)
     let index_id = version.asset_index.id.clone().unwrap_or(version.assets.clone());
@@ -162,6 +198,103 @@ async fn install(client: &reqwest::Client, entry: &ManifestEntry, with_fabric: b
     download_all(client, "Assets", jobs).await?;
 
     Ok((version, classpath))
+}
+
+/// LegacyFix (BetaCraft, GPL-3.0) : un « Java agent » qui corrige les très vieilles versions.
+/// On s'en sert pour son correctif `deawt` : avant 13w16a, le jeu dessine dans une applet AWT,
+/// que les Mac Apple Silicon affichent avec le rouge et le bleu échangés.
+/// https://github.com/betacraftuk/legacyfix
+const LEGACYFIX_VERSION: &str = "26.11.2";
+const LEGACYFIX_SHA1: &str = "9697c267a6fd900d73e6017cfc920b52681b55a2";
+const LEGACYFIX_SIZE: u64 = 1084666;
+/// Sortie de 13w16a, le premier snapshot sans applet.
+const APPLET_UNTIL: &str = "2013-04-18";
+
+fn needs_legacyfix(version: &VersionJson) -> bool {
+    cfg!(all(target_os = "macos", target_arch = "aarch64"))
+        && version.release_time.as_deref().is_some_and(|t| t < APPLET_UNTIL)
+}
+
+async fn legacyfix(client: &reqwest::Client) -> Result<PathBuf> {
+    let v = LEGACYFIX_VERSION;
+    let path = data_dir().join(format!("libraries/uk/betacraft/legacyfix/{v}/legacyfix-{v}.jar"));
+    download_all(
+        client,
+        "LegacyFix",
+        vec![Job {
+            url: format!("https://github.com/betacraftuk/legacyfix/releases/download/{v}/legacyfix-{v}.jar"),
+            path: path.clone(),
+            sha1: LEGACYFIX_SHA1.into(),
+            size: Some(LEGACYFIX_SIZE),
+        }],
+    )
+    .await?;
+    Ok(std::fs::canonicalize(path)?)
+}
+
+/** Extrait les .dylib / .dll / .so des jars de natives (sauf les dossiers exclus, souvent META-INF/). */
+fn extract_natives(jars: &[(PathBuf, Vec<String>)], dir: &Path) -> Result<()> {
+    std::fs::create_dir_all(dir)?;
+    for (jar, exclude) in jars {
+        let file = std::fs::File::open(jar).with_context(|| format!("cannot open {}", jar.display()))?;
+        let mut archive = zip::ZipArchive::new(file).with_context(|| format!("bad natives jar {}", jar.display()))?;
+        for i in 0..archive.len() {
+            let mut entry = archive.by_index(i)?;
+            if entry.is_dir() || exclude.iter().any(|e| entry.name().is_ok_and(|n| n.starts_with(e.as_str()))) {
+                continue;
+            }
+            let Some(rel) = entry.enclosed_name() else { continue };
+            let out = dir.join(rel);
+            if out.metadata().map(|m| m.len() == entry.size()).unwrap_or(false) {
+                continue;
+            }
+            if let Some(parent) = out.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::io::copy(&mut entry, &mut std::fs::File::create(&out)?)?;
+        }
+    }
+    Ok(())
+}
+
+/// Les très vieilles versions lisent leurs sons et textures à un endroit précis :
+/// `<jeu>/resources/` (jusqu'à 1.5.2) ou `assets/virtual/legacy/` (1.6 à 1.7.2).
+/// On y place les fichiers (liens physiques, sinon copies). Renvoie le dossier `${game_assets}`.
+fn place_legacy_assets(root: &Path, version: &VersionJson, game_dir: &Path) -> Result<PathBuf> {
+    let index_id = version.asset_index.id.clone().unwrap_or(version.assets.clone());
+    let index: AssetIndex =
+        serde_json::from_slice(&std::fs::read(root.join("assets/indexes").join(format!("{index_id}.json")))?)?;
+    let target = if index.map_to_resources {
+        game_dir.join("resources")
+    } else if index.is_virtual {
+        root.join("assets/virtual").join(&index_id)
+    } else {
+        return Ok(std::fs::canonicalize(root.join("assets"))?);
+    };
+    let mut placed = 0;
+    for (name, o) in &index.objects {
+        if name.split(['/', '\\']).any(|part| part == "..") {
+            continue;
+        }
+        let dest = target.join(name);
+        if dest.metadata().map(|m| m.len() == o.size).unwrap_or(false) {
+            continue;
+        }
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let src = root.join("assets/objects").join(&o.hash[..2]).join(&o.hash);
+        let _ = std::fs::remove_file(&dest);
+        if std::fs::hard_link(&src, &dest).is_err() {
+            std::fs::copy(&src, &dest)?;
+        }
+        placed += 1;
+    }
+    if placed > 0 {
+        report::log(format!("Assets: {placed} files placed for {index_id}"));
+    }
+    std::fs::create_dir_all(&target)?;
+    Ok(std::fs::canonicalize(target)?)
 }
 
 // ---------- API publique (CLI et interface) ----------
@@ -201,6 +334,7 @@ pub fn logout() {
     let _ = std::fs::remove_file(account_path());
     let _ = std::fs::remove_file(data_dir().join("skin.png"));
     let _ = std::fs::remove_file(data_dir().join("skin.json"));
+    let _ = std::fs::remove_file(data_dir().join("cape.png"));
 }
 
 /// Le skin du joueur connecté (image PNG 64×64), pour l'aperçu 3D de l'accueil.
@@ -208,6 +342,10 @@ pub fn logout() {
 pub struct Skin {
     pub png: Vec<u8>,
     pub slim: bool,
+    /// Cape Minecraft active (image PNG), si le joueur en a une
+    pub cape: Option<Vec<u8>>,
+    /// La session Microsoft n'est plus valable (skin venant du cache) : il faut se reconnecter.
+    pub session_expired: bool,
 }
 
 /// Skin du compte Microsoft enregistré. `None` sans compte (l'interface met alors le skin de Facet).
@@ -216,23 +354,32 @@ pub async fn skin() -> Result<Option<Skin>> {
     if saved_account().is_none() {
         return Ok(None);
     }
-    let (png_path, meta_path) = (data_dir().join("skin.png"), data_dir().join("skin.json"));
+    let (png_path, meta_path, cape_path) =
+        (data_dir().join("skin.png"), data_dir().join("skin.json"), data_dir().join("cape.png"));
     let fresh = async {
         let client = http()?;
         let Some(account) = auth::current(&client, &client_id()?, &account_path()).await? else {
             return Ok(None);
         };
-        let Some((url, slim)) = auth::active_skin(&client, &account.access_token).await? else {
+        let Some((url, slim, cape_url)) = auth::active_skin(&client, &account.access_token).await? else {
             return Ok(None);
         };
         let png = client.get(&url).send().await?.error_for_status()?.bytes().await?.to_vec();
-        Ok::<_, anyhow::Error>(Some(Skin { png, slim }))
+        let cape = match cape_url {
+            Some(u) => Some(client.get(&u).send().await?.error_for_status()?.bytes().await?.to_vec()),
+            None => None,
+        };
+        Ok::<_, anyhow::Error>(Some(Skin { png, slim, cape, session_expired: false }))
     }
     .await;
     match fresh {
         Ok(Some(skin)) => {
             let _ = std::fs::write(&png_path, &skin.png);
             let _ = std::fs::write(&meta_path, serde_json::json!({ "slim": skin.slim }).to_string());
+            match &skin.cape {
+                Some(cape) => drop(std::fs::write(&cape_path, cape)),
+                None => drop(std::fs::remove_file(&cape_path)),
+            }
             Ok(Some(skin))
         }
         Ok(None) => Ok(None),
@@ -241,7 +388,12 @@ pub async fn skin() -> Result<Option<Skin>> {
             Ok(png) => {
                 let meta: serde_json::Value =
                     serde_json::from_slice(&std::fs::read(&meta_path).unwrap_or_default()).unwrap_or_default();
-                Ok(Some(Skin { png, slim: meta["slim"].as_bool().unwrap_or(false) }))
+                Ok(Some(Skin {
+                    png,
+                    slim: meta["slim"].as_bool().unwrap_or(false),
+                    cape: std::fs::read(&cape_path).ok(),
+                    session_expired: format!("{e:#}").contains(auth::SESSION_EXPIRED),
+                }))
             }
             Err(_) => Err(e),
         },
@@ -253,7 +405,8 @@ pub fn saved_account() -> Option<String> {
     auth::saved_name(&account_path())
 }
 
-pub use mods::{ModInfo, SearchResult};
+pub use content::{InstalledFile, Kind, Screenshot, World};
+pub use mods::{ModFilters, ModInfo, PERF_PACK, ProjectPage, SearchResult};
 pub use news::NewsItem;
 
 /// Dernières notes de version de Minecraft Java Edition (cache hors connexion).
@@ -266,18 +419,70 @@ pub async fn news_body(content_path: &str) -> Result<String> {
     news::body(&http()?, content_path).await
 }
 
+// ---------- Contenu d'une instance (mods sur le disque, packs, shaders, mondes, captures) ----------
+
+/// Fichiers d'un dossier de l'instance (mods, resourcepacks, shaderpacks), reconnus sur Modrinth.
+pub async fn instance_files(instance: &str, kind: Kind, game: &str) -> Result<Vec<InstalledFile>> {
+    content::scan(&http()?, instance, kind, game).await
+}
+pub fn set_file_enabled(instance: &str, kind: Kind, file: &str, enabled: bool) -> Result<()> {
+    content::set_enabled(instance, kind, file, enabled)
+}
+pub fn trash_file(instance: &str, kind: Kind, file: &str) -> Result<()> {
+    content::trash_file(instance, kind, file)
+}
+pub async fn update_file(instance: &str, kind: Kind, file: &str, game: &str) -> Result<String> {
+    content::update_file(&http()?, instance, kind, file, game).await
+}
+/// Télécharge tout de suite les mods de la liste (dernières versions) sans lancer le jeu.
+pub async fn update_mods(instance: &str, game: &str, wanted: &[String]) -> Result<()> {
+    let mods_dir = instances::dir(instance)?.join("mods");
+    mods::install(&http()?, &mods_dir, game, wanted).await
+}
+pub async fn install_pack(instance: &str, kind: Kind, slug: &str, game: &str) -> Result<String> {
+    content::install_pack(&http()?, instance, kind, slug, game).await
+}
+pub fn worlds(instance: &str) -> Result<Vec<World>> {
+    content::worlds(instance)
+}
+pub fn backup_world(instance: &str, folder: &str) -> Result<PathBuf> {
+    content::backup_world(instance, folder)
+}
+pub fn screenshots(instance: &str) -> Result<Vec<Screenshot>> {
+    content::screenshots(instance)
+}
+pub fn trash_screenshot(instance: &str, file: &str) -> Result<()> {
+    content::trash_screenshot(instance, file)
+}
+
+/// Arrête le jeu lancé par Facet. Renvoie false s'il ne tournait pas.
+pub fn stop_game() -> bool {
+    launch::stop()
+}
+
 /// Recherche de mods Fabric pour une version du jeu.
 pub async fn search_mods(
     query: &str,
     game: &str,
-    category: Option<&str>,
+    kind: Kind,
+    filters: &ModFilters,
     sort: &str,
     offset: u32,
 ) -> Result<SearchResult> {
-    mods::search(&http()?, query, game, category, sort, offset).await
+    mods::search(&http()?, query, game, kind, filters, sort, offset).await
+}
+
+/// Page de détail d'un mod, d'un pack de ressources ou d'un shader.
+pub async fn project_page(slug: &str, game: &str, kind: Kind) -> Result<ProjectPage> {
+    mods::project(&http()?, slug, game, kind).await
 }
 
 /// Infos (titre, icône…) d'une liste de mods.
+/// Mods de la liste sans version Fabric pour `game`.
+pub async fn unavailable_mods(slugs: &[String], game: &str) -> Result<Vec<String>> {
+    mods::unavailable(&http()?, slugs, game).await
+}
+
 pub async fn mod_details(slugs: &[String]) -> Result<Vec<ModInfo>> {
     mods::details(&http()?, slugs).await
 }
@@ -287,9 +492,12 @@ pub struct PlayOptions {
     /// None = dernière release
     pub version: Option<String>,
     pub fabric: bool,
-    /// Mods Modrinth à installer (si Fabric). None = aucun
+    /// Mods Modrinth à installer (si Fabric). None = pack de performance
     pub mods: Option<Vec<String>>,
     pub ram_mb: u32,
+    /// Dossier d'un monde (saves/…) à ouvrir directement (Minecraft 1.20 et plus)
+    #[serde(default)]
+    pub quick_play: Option<String>,
     /// Some(pseudo) = mode hors-ligne, None = compte Microsoft
     pub offline_name: Option<String>,
     /// Instance à lancer (son dossier de jeu). None = ancien dossier « version-loader ».
@@ -349,9 +557,13 @@ pub async fn play(opts: PlayOptions) -> Result<()> {
             data_dir().join("instances").join(format!("{}-{loader}", version.id))
         }
     };
+    std::fs::create_dir_all(&game_dir)?;
+    let game_assets = place_legacy_assets(&data_dir(), &version, &game_dir)?;
     if opts.fabric {
-        // seulement les mods choisis : aucun mod n'est ajouté d'office
-        let wanted = opts.mods.clone().unwrap_or_default();
+        let wanted = opts
+            .mods
+            .clone()
+            .unwrap_or_else(|| mods::PERF_PACK.iter().map(|s| s.to_string()).collect());
         mods::install(&client, &game_dir.join("mods"), &version.id, &wanted).await?;
     }
     let java = match std::env::var("JAVA") {
@@ -365,13 +577,25 @@ pub async fn play(opts: PlayOptions) -> Result<()> {
             runtime::ensure(&client, &data_dir(), &component).await?
         }
     };
+    let mut jvm_extra = Vec::new();
+    if needs_legacyfix(&version) {
+        let agent = legacyfix(&client).await?;
+        report::log(format!("LegacyFix {LEGACYFIX_VERSION}: fixes colors of pre-1.6 versions on Apple Silicon"));
+        jvm_extra.push(format!("-javaagent:{}", agent.display()));
+    }
     report::log(format!("Ready in {:.1}s, launching…", start.elapsed().as_secs_f32()));
     report::started();
     let ram = opts.ram_mb;
+    let extra: Vec<String> = match &opts.quick_play {
+        Some(world) if !world.is_empty() && !world.contains(['/', '\\']) => {
+            vec!["--quickPlaySingleplayer".into(), world.clone()]
+        }
+        _ => vec![],
+    };
     let played = std::time::Instant::now();
     // Le jeu tourne longtemps : on attend sa fermeture hors du thread async.
     let result = tokio::task::spawn_blocking(move || {
-        launch::run(&data_dir(), &game_dir, &java, &version, &classpath, &account, ram)
+        launch::run(&data_dir(), &game_dir, &game_assets, &java, &version, &classpath, &account, ram, &jvm_extra, &extra)
     })
     .await?;
     if let Some(id) = &opts.instance {

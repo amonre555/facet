@@ -50,7 +50,7 @@
     };
     const render = (query = "") => {
       const q = query.trim().toLowerCase();
-      shown = options.filter((o) => !q || o.textContent.toLowerCase().includes(q));
+      shown = options.filter((o) => !o.disabled && (!q || o.textContent.toLowerCase().includes(q)));
       list.replaceChildren(
         ...shown.map((o) => {
           const b = document.createElement("button");

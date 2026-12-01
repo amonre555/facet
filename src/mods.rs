@@ -9,9 +9,13 @@ use std::path::Path;
 
 const API: &str = "https://api.modrinth.com/v2";
 
+/// Le pack de performance ajouté par défaut aux instances Fabric (mods clients, compatibles entre eux).
+/// Les dépendances obligatoires (Fabric API pour Entity Culling…) sont ajoutées automatiquement.
+pub const PERF_PACK: &[&str] =
+    &["sodium", "lithium", "ferrite-core", "entityculling", "immediatelyfast", "modernfix"];
 
 /// Fichier qui liste les mods posés par le launcher, pour ne jamais toucher à ceux que tu ajoutes à la main.
-const MANAGED: &str = ".launcher-managed.json";
+pub(crate) const MANAGED: &str = ".launcher-managed.json";
 
 #[derive(Deserialize)]
 struct Version {
@@ -61,6 +65,26 @@ async fn best_version(client: &reqwest::Client, project: &str, game: &str) -> Re
         .into_iter()
         .nth(idx)
         .with_context(|| format!("\"{project}\" is not available for Fabric {game}"))
+}
+
+/// Le mod a-t-il au moins une version Fabric pour ce jeu ? (même requête que l'installation)
+async fn has_fabric_version(client: &reqwest::Client, project: &str, game: &str) -> Result<bool> {
+    let resp = client
+        .get(format!("{API}/project/{project}/version"))
+        .query(&[("loaders", r#"["fabric"]"#), ("game_versions", &format!(r#"["{game}"]"#))])
+        .send()
+        .await?;
+    if resp.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(false); // retiré de Modrinth
+    }
+    let versions: Vec<serde_json::Value> = resp.error_for_status()?.json().await?;
+    Ok(!versions.is_empty())
+}
+
+/// Les mods de la liste qui n'existent pas pour Fabric `game` (ils seront ignorés au lancement).
+pub async fn unavailable(client: &reqwest::Client, slugs: &[String], game: &str) -> Result<Vec<String>> {
+    let checks = futures::future::try_join_all(slugs.iter().map(|s| has_fabric_version(client, s, game))).await?;
+    Ok(slugs.iter().zip(checks).filter(|(_, ok)| !ok).map(|(s, _)| s.clone()).collect())
 }
 
 pub async fn install(client: &reqwest::Client, mods_dir: &Path, game: &str, wanted: &[String]) -> Result<()> {
@@ -146,23 +170,55 @@ struct SearchResponse {
     total_hits: u64,
 }
 
+/// Filtres de la recherche, comme sur le site de Modrinth.
+#[derive(Deserialize, Default, Debug)]
+#[serde(default)]
+pub struct ModFilters {
+    /// Catégories cochées : un mod doit les avoir toutes
+    pub categories: Vec<String>,
+    /// "client" ou "server" : seulement les mods utiles de ce côté
+    pub environment: Option<String>,
+    pub open_source: bool,
+}
+
+/// Les filtres en « facets » Modrinth : chaque liste est obligatoire, les valeurs d'une même liste sont au choix.
+fn facets(game: &str, filters: &ModFilters) -> Vec<Vec<String>> {
+    let mut facets = vec![
+        vec!["project_type:mod".to_string()],
+        vec!["categories:fabric".to_string()],
+        vec![format!("versions:{game}")],
+    ];
+    for c in &filters.categories {
+        // seulement des noms de catégories simples : pas de facette fabriquée de l'extérieur
+        if !c.is_empty() && c.chars().all(|ch| ch.is_ascii_lowercase() || ch == '-') {
+            facets.push(vec![format!("categories:{c}")]);
+        }
+    }
+    if let Some(side @ ("client" | "server")) = filters.environment.as_deref() {
+        facets.push(vec![format!("{side}_side:required"), format!("{side}_side:optional")]);
+    }
+    if filters.open_source {
+        facets.push(vec!["open_source:true".to_string()]);
+    }
+    facets
+}
+
 /// Recherche des mods Fabric compatibles avec `game` sur Modrinth.
 /// `sort` : relevance, downloads, follows, newest, updated.
 pub async fn search(
     client: &reqwest::Client,
     query: &str,
     game: &str,
-    category: Option<&str>,
+    kind: crate::content::Kind,
+    filters: &ModFilters,
     sort: &str,
     offset: u32,
 ) -> Result<SearchResult> {
-    let mut facets = vec![
-        vec!["project_type:mod".to_string()],
-        vec!["categories:fabric".to_string()],
-        vec![format!("versions:{game}")],
-    ];
-    if let Some(c) = category {
-        facets.push(vec![format!("categories:{c}")]);
+    let mut facets = facets(game, filters);
+    if kind != crate::content::Kind::Mod {
+        // packs de ressources et shaders : pas de filtre Fabric
+        facets[0] = vec![format!("project_type:{}", kind.project_type())];
+        facets.remove(1);
     }
     let resp: SearchResponse = client
         .get(format!("{API}/search"))
@@ -220,4 +276,144 @@ pub async fn details(client: &reqwest::Client, slugs: &[String]) -> Result<Vec<M
         .collect();
     out.sort_by_key(|m| slugs.iter().position(|s| s == &m.slug).unwrap_or(usize::MAX));
     Ok(out)
+}
+
+// ---------- Page de détail d'un projet ----------
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct GalleryImage {
+    pub url: String,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub featured: bool,
+}
+
+#[derive(Serialize, Clone)]
+pub struct ProjectVersion {
+    pub version_number: String,
+    pub version_type: String,
+    pub date_published: String,
+    pub downloads: u64,
+}
+
+#[derive(Serialize)]
+pub struct ProjectPage {
+    pub slug: String,
+    pub title: String,
+    pub description: String,
+    /// Description complète en Markdown
+    pub body: String,
+    pub icon_url: Option<String>,
+    pub downloads: u64,
+    pub followers: u64,
+    pub categories: Vec<String>,
+    pub license: Option<String>,
+    pub source_url: Option<String>,
+    pub issues_url: Option<String>,
+    pub wiki_url: Option<String>,
+    pub discord_url: Option<String>,
+    pub updated: String,
+    pub gallery: Vec<GalleryImage>,
+    /// Versions disponibles pour ce jeu et ce loader (les plus récentes d'abord)
+    pub versions: Vec<ProjectVersion>,
+}
+
+#[derive(Deserialize)]
+struct FullProject {
+    slug: String,
+    title: String,
+    description: String,
+    body: String,
+    icon_url: Option<String>,
+    downloads: u64,
+    followers: u64,
+    categories: Vec<String>,
+    license: Option<serde_json::Value>,
+    source_url: Option<String>,
+    issues_url: Option<String>,
+    wiki_url: Option<String>,
+    discord_url: Option<String>,
+    updated: String,
+    #[serde(default)]
+    gallery: Vec<GalleryImage>,
+}
+
+#[derive(Deserialize)]
+struct ShortVersion {
+    version_number: String,
+    version_type: String,
+    date_published: String,
+    downloads: u64,
+}
+
+pub async fn project(client: &reqwest::Client, slug: &str, game: &str, kind: crate::content::Kind) -> Result<ProjectPage> {
+    let p: FullProject = client
+        .get(format!("{API}/project/{slug}"))
+        .send()
+        .await?
+        .error_for_status()
+        .with_context(|| format!("not found on Modrinth: {slug}"))?
+        .json()
+        .await?;
+    let versions: Vec<ShortVersion> = client
+        .get(format!("{API}/project/{slug}/version"))
+        .query(&[
+            ("loaders", serde_json::to_string(kind.loaders())?),
+            ("game_versions", serde_json::to_string(&[game])?),
+        ])
+        .send()
+        .await?
+        .json()
+        .await
+        .unwrap_or_default();
+    let mut gallery = p.gallery;
+    gallery.sort_by_key(|g| !g.featured);
+    Ok(ProjectPage {
+        slug: p.slug,
+        title: p.title,
+        description: p.description,
+        body: p.body,
+        icon_url: p.icon_url,
+        downloads: p.downloads,
+        followers: p.followers,
+        categories: p.categories,
+        license: p.license.and_then(|l| l["id"].as_str().map(String::from)),
+        source_url: p.source_url,
+        issues_url: p.issues_url,
+        wiki_url: p.wiki_url,
+        discord_url: p.discord_url,
+        updated: p.updated,
+        gallery,
+        versions: versions
+            .into_iter()
+            .take(12)
+            .map(|v| ProjectVersion {
+                version_number: v.version_number,
+                version_type: v.version_type,
+                date_published: v.date_published,
+                downloads: v.downloads,
+            })
+            .collect(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn facets_follow_filters() {
+        let f = ModFilters {
+            categories: vec!["optimization".into(), "game-mechanics".into(), "bad\"],[\"x".into()],
+            environment: Some("client".into()),
+            open_source: true,
+        };
+        let got = facets("26.3", &f);
+        assert_eq!(got.len(), 3 + 2 + 1 + 1);
+        assert!(got.contains(&vec!["categories:game-mechanics".to_string()]));
+        assert!(got.contains(&vec!["client_side:required".to_string(), "client_side:optional".to_string()]));
+        assert!(got.contains(&vec!["open_source:true".to_string()]));
+        assert_eq!(facets("26.3", &ModFilters { environment: Some("other".into()), ..Default::default() }).len(), 3);
+    }
 }

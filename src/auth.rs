@@ -132,8 +132,12 @@ async fn ms_device_login(client: &reqwest::Client, client_id: &str) -> Result<Ms
     bail!("the code expired, please sign in again")
 }
 
+/// Début du message quand la session Microsoft n'est plus valable : l'interface le reconnaît
+/// pour proposer de se reconnecter.
+pub const SESSION_EXPIRED: &str = "Microsoft session expired";
+
 async fn ms_refresh(client: &reqwest::Client, client_id: &str, refresh_token: &str) -> Result<MsToken> {
-    client
+    let resp = client
         .post(MS_TOKEN)
         .form(&[
             ("grant_type", "refresh_token"),
@@ -142,9 +146,14 @@ async fn ms_refresh(client: &reqwest::Client, client_id: &str, refresh_token: &s
             ("scope", SCOPE),
         ])
         .send()
-        .await?
-        .error_for_status()
-        .context("session expired, please sign in again")?
+        .await
+        .context("cannot reach Microsoft, check your internet connection")?;
+    // 400/401 : jeton révoqué (mot de passe changé, accès retiré, plus de 90 jours sans jouer…)
+    if matches!(resp.status().as_u16(), 400 | 401) {
+        bail!("{SESSION_EXPIRED}: sign in again");
+    }
+    resp.error_for_status()
+        .context("Microsoft refused to refresh the session")?
         .json()
         .await
         .map_err(Into::into)
@@ -279,13 +288,13 @@ pub async fn current(client: &reqwest::Client, client_id: &str, path: &Path) -> 
 }
 
 /// Skin actif du compte : adresse de la texture et modèle fin (« slim », bras de 3 pixels).
-pub async fn active_skin(client: &reqwest::Client, token: &str) -> Result<Option<(String, bool)>> {
+/// Skin et cape actifs du profil : (url du skin, modèle fin ?, url de la cape s'il y en a une).
+pub async fn active_skin(client: &reqwest::Client, token: &str) -> Result<Option<(String, bool, Option<String>)>> {
     let profile: Value = client.get(MC_PROFILE).bearer_auth(token).send().await?.error_for_status()?.json().await?;
-    let skin = profile["skins"].as_array().and_then(|list| list.iter().find(|k| k["state"] == "ACTIVE"));
-    Ok(skin.and_then(|k| {
-        let url = k["url"].as_str()?.replacen("http://", "https://", 1);
-        Some((url, k["variant"].as_str() == Some("SLIM")))
-    }))
+    let active = |key: &str| profile[key].as_array().and_then(|list| list.iter().find(|k| k["state"] == "ACTIVE")).cloned();
+    let https = |k: &Value| k["url"].as_str().map(|u| u.replacen("http://", "https://", 1));
+    let cape = active("capes").as_ref().and_then(https);
+    Ok(active("skins").and_then(|k| Some((https(&k)?, k["variant"].as_str() == Some("SLIM"), cape))))
 }
 
 fn open_browser(url: &str) -> std::io::Result<std::process::Child> {

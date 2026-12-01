@@ -11,6 +11,21 @@ pub enum Event {
     Progress { label: String, done: usize, total: usize },
     DeviceCode { url: String, code: String },
     Started,
+    /// Une ligne écrite par Minecraft (pour le journal, sans toucher à la barre d'état)
+    GameLog { line: String },
+    /// Le jeu s'est fermé sur une erreur
+    Crashed(Crash),
+}
+
+/// Ce que l'interface affiche quand le jeu plante.
+#[derive(Serialize, Clone)]
+pub struct Crash {
+    pub code: Option<i32>,
+    /// Les dernières lignes du log
+    pub log_tail: String,
+    /// Le rapport crash-reports/*.txt de Minecraft, s'il en a écrit un
+    pub report: Option<String>,
+    pub report_path: Option<String>,
 }
 
 type Reporter = Box<dyn Fn(Event) + Send + Sync>;
@@ -36,7 +51,11 @@ fn emit(e: Event) {
             let _ = std::io::stdout().flush();
         }
         Event::DeviceCode { url, code } => println!("\n  Open {url} and enter the code: {code}\n"),
-        Event::Started => {}
+        Event::Started | Event::GameLog { .. } => {}
+        Event::Crashed(c) => match c.report_path {
+            Some(path) => println!("\nThe game crashed. Crash report: {path}"),
+            None => println!("\nThe game crashed (exit code {:?})", c.code),
+        },
     }
 }
 
@@ -51,4 +70,10 @@ pub fn device_code(url: &str, code: &str) {
 }
 pub fn started() {
     emit(Event::Started);
+}
+pub fn game_log(line: String) {
+    emit(Event::GameLog { line });
+}
+pub fn crashed(crash: Crash) {
+    emit(Event::Crashed(crash));
 }

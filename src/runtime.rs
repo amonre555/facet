@@ -3,7 +3,7 @@
 //! (ex : java-runtime-epsilon = Java 25).
 
 use crate::download::{Job, download_all, fetch_json_cached};
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -72,11 +72,17 @@ pub async fn ensure(client: &reqwest::Client, root: &Path, component: &str) -> R
         None,
     )
     .await?;
-    let entry = all
-        .get(platform)
-        .and_then(|p| p.get(component))
-        .and_then(|v| v.first())
-        .with_context(|| format!("no Java \"{component}\" for {platform}"))?;
+    let find = |p: &str| all.get(p).and_then(|p| p.get(component)).and_then(|v| v.first());
+    // Mac Apple Silicon : Mojang ne publie pas Java 8 (ni 16) en ARM. Comme le launcher officiel,
+    // on prend la version Intel, lancée par Rosetta (les natives LWJGL 2 sont Intel de toute façon).
+    let entry = match find(platform) {
+        Some(e) => e,
+        None if platform == "mac-os-arm64" && find("mac-os").is_some() => {
+            crate::report::log(format!("Java {component}: Intel build (runs with Rosetta)"));
+            find("mac-os").unwrap()
+        }
+        None => bail!("no Java \"{component}\" for {platform}"),
+    };
 
     let dir = root.join("runtimes").join(component);
     let manifest: RuntimeManifest = fetch_json_cached(

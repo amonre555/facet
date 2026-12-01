@@ -21,6 +21,8 @@ pub struct Instance {
     pub loader: String,
     /// Mods Modrinth (slugs), utilisés seulement avec Fabric
     pub mods: Vec<String>,
+    /// Mods de la liste mis en pause : ni téléchargés ni chargés au lancement
+    pub disabled: Vec<String>,
     /// Mémoire propre à l'instance (sinon : réglage global)
     pub ram_mb: Option<u32>,
     pub created: u64,
@@ -109,6 +111,11 @@ fn adopt_legacy_folders() -> Result<()> {
             name: format!("{version} {pretty}"),
             version: version.into(),
             loader: loader.into(),
+            mods: if loader == "fabric" {
+                crate::mods::PERF_PACK.iter().map(|s| s.to_string()).collect()
+            } else {
+                vec![]
+            },
             created: now(),
             ..Default::default()
         })?;

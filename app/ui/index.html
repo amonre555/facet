@@ -4,6 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Facet</title>
+  <!-- Pas de bloc <style> ici : Tauri ajouterait son empreinte à la CSP, ce qui bloque tous les
+       attributs style="…" de la page. Le fond sombre au démarrage vient de backgroundColor (tauri.conf.json). -->
+  <meta name="color-scheme" content="dark">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -13,6 +16,7 @@
     <symbol id="r-instances" viewBox="0 0 24 24"><path d="M12 3.8 19.5 8 12 12.2 4.5 8z M4.5 12 12 16.2 19.5 12 M4.5 16 12 20.2 19.5 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></symbol>
     <symbol id="r-mods" viewBox="0 0 24 24"><path d="M12 3.5 19.4 7.75v8.5L12 20.5l-7.4-4.25v-8.5z M4.6 7.75 12 12l7.4-4.25 M12 12v8.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
     <symbol id="r-settings" viewBox="0 0 24 24"><path d="M12 3.5 19.4 7.75v8.5L12 20.5l-7.4-4.25v-8.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+    <symbol id="r-store" viewBox="0 0 24 24"><path d="M5.2 8.5h13.6l-1.1 11.2H6.3z M9 8.5V7a3 3 0 0 1 6 0v1.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/><path d="M12 11.8l2.2 1.3v2.6L12 17l-2.2-1.3v-2.6z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
     <symbol id="r-log" viewBox="0 0 24 24"><rect x="3.8" y="5" width="16.4" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m7.8 10 2.6 2.2-2.6 2.2M12.6 15h3.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></symbol>
@@ -39,9 +43,11 @@
   <aside class="rail">
     <img src="assets/mark.svg" alt="Facet" class="rail-logo">
     <nav class="rail-nav" aria-label="Navigation">
+      <i class="rail-indicator" id="rail-indicator" hidden></i>
       <button class="rail-item" data-page="home" title="Play" aria-label="Play"><svg><use href="#r-play"/></svg></button>
       <button class="rail-item" data-page="instances" title="Instances" aria-label="Instances"><svg><use href="#r-instances"/></svg></button>
       <button class="rail-item" data-page="mods" title="Mods" aria-label="Mods"><svg><use href="#r-mods"/></svg></button>
+      <button class="rail-item" data-page="store" title="Store" aria-label="Store"><svg><use href="#r-store"/></svg></button>
       <button class="rail-item" data-page="settings" title="Settings" aria-label="Settings"><svg><use href="#r-settings"/></svg></button>
     </nav>
     <div class="grow"></div>
@@ -164,6 +170,16 @@
                 <small>Your crystal-clear launcher</small>
               </div>
             </div>
+            <!-- Emplacement sponsorisé (serveurs, hébergeurs), retiré avec Facet+ -->
+            <div class="sponsor" id="sponsor">
+              <div class="sponsor-top">
+                <span class="sponsor-tag">Sponsored</span>
+                <button class="icon-btn" id="sponsor-close" title="Hide"><svg><use href="#i-x"/></svg></button>
+              </div>
+              <strong>Your server could be here</strong>
+              <p>Servers and hosting partners can be featured in this spot.</p>
+              <button class="link" id="sponsor-plus">Remove with Facet+</button>
+            </div>
             <div class="section-head">
               <h2 class="with-icon"><span class="head-icon"><svg><use href="#i-layers"/></svg></span>Minecraft news</h2>
             </div>
@@ -191,6 +207,11 @@
 
       <!-- Mods -->
       <section class="page" id="page-mods" hidden>
+        <div class="kind-tabs" role="tablist" aria-label="Content type">
+          <button data-kind="mod" role="tab">Mods</button>
+          <button data-kind="resourcepack" role="tab">Resource packs</button>
+          <button data-kind="shader" role="tab">Shaders</button>
+        </div>
         <div class="toolbar">
           <div class="segmented" role="tablist">
             <button data-view="discover" role="tab">Discover</button>
@@ -209,19 +230,101 @@
           </select>
         </div>
         <div class="mods-for">
-          <span class="muted">Instance:</span> <strong id="mods-instance"></strong>
+          <label class="muted" for="mods-instance">Instance</label> <select id="mods-instance" class="inst-select"></select>
           <span class="muted small" id="results-info"></span>
         </div>
         <div class="banner" id="vanilla-banner" hidden>
-          <span>Mods only work with <strong>Fabric</strong>. This instance uses Vanilla.</span>
+          <span><span id="vanilla-text">Mods only work with Fabric.</span> This instance uses Vanilla.</span>
           <button class="btn small btn-light" id="switch-fabric">Switch to Fabric</button>
         </div>
-        <div class="chips" id="categories"></div>
-        <div class="mod-list" id="mod-grid"></div>
-        <div class="more"><button class="btn" id="load-more" hidden>Load more</button></div>
+        <div class="mods-body" id="mods-body">
+          <!-- Filtres, comme sur le site de Modrinth -->
+          <aside class="filters" id="filters" aria-label="Filters">
+            <div class="filters-head">
+              <strong>Filters</strong>
+              <span class="count-pill" id="filter-count" hidden></span>
+              <button class="link" id="filters-clear" hidden>Clear</button>
+            </div>
+            <div class="filter-group mods-only">
+              <h4>Environment</h4>
+              <div class="segmented small" id="env-filter" role="tablist">
+                <button data-env="" role="tab">Any</button>
+                <button data-env="client" role="tab" title="Mods that do something in your game">Client</button>
+                <button data-env="server" role="tab" title="Mods that run on a server or in singleplayer worlds">Server</button>
+              </div>
+            </div>
+            <div class="filter-group">
+              <h4>Other</h4>
+              <label class="switch-row"><span>Hide installed</span><input type="checkbox" class="switch" id="hide-installed"></label>
+              <label class="switch-row"><span>Open source only</span><input type="checkbox" class="switch" id="open-source"></label>
+            </div>
+            <div class="filter-group mods-only">
+              <h4>Categories</h4>
+              <div class="filter-cats" id="categories"></div>
+            </div>
+          </aside>
+          <div class="mods-results">
+            <div class="mod-list" id="mod-grid"></div>
+            <div class="more"><button class="btn" id="load-more" hidden>Load more</button></div>
+          </div>
+        </div>
       </section>
 
       <!-- Settings -->
+      <section class="page wide" id="page-store" hidden>
+        <div class="store-note">
+          <strong>Store preview</strong>
+          <span>Payments aren't active yet: nothing is charged. Cosmetics show in Facet; in game they will need the Facet mod.</span>
+        </div>
+        <div class="store-layout">
+          <div class="store-preview">
+            <span class="name-tag" id="store-name"></span>
+            <canvas id="store-3d"></canvas>
+            <div class="store-trying" id="store-trying"></div>
+          </div>
+          <div class="store-main">
+            <section class="season">
+              <div class="season-head">
+                <div>
+                  <span class="tag-mini plus">New collection</span>
+                  <h2>Amethyst Season</h2>
+                  <p class="muted small">Ends December 31</p>
+                </div>
+                <div class="season-buy" id="season-buy"></div>
+              </div>
+              <div class="store-grid three" id="season-items"></div>
+            </section>
+            <div class="chips">
+              <button class="chip" data-shop="all">All</button>
+              <button class="chip" data-shop="cape">Capes</button>
+              <button class="chip" data-shop="wings">Wings</button>
+              <button class="chip" data-shop="badge">Badges</button>
+              <button class="chip" data-shop="plus">Facet+</button>
+            </div>
+            <div class="store-grid" id="store-grid"></div>
+          </div>
+        </div>
+
+        <section class="plus-section" id="store-plus">
+          <div class="plus-pitch">
+            <span class="plus-logo">Facet<b>+</b></span>
+            <h2>Support Facet, get more out of it</h2>
+            <ul class="plus-perks">
+              <li><svg><use href="#i-check"/></svg>No sponsored spot in the launcher</li>
+              <li><svg><use href="#i-check"/></svg>Prism cape, Prism wings and Crown badge, plus a new exclusive item every month</li>
+              <li><svg><use href="#i-check"/></svg>Cloud backups of your worlds <span class="tag-mini">Soon</span></li>
+              <li><svg><use href="#i-check"/></svg>Early access to new features</li>
+            </ul>
+            <p class="muted small">Facet stays free: playing, mods, instances and updates never need Facet+.</p>
+            <div class="plus-demo">
+              <button class="btn" id="plus-preview">Preview Facet+ (demo)</button>
+              <span class="tag-mini plus" id="plus-state" hidden>Previewing Facet+</span>
+            </div>
+          </div>
+          <div class="plus-plans" id="plus-plans"></div>
+        </section>
+      </section>
+
       <section class="page narrow" id="page-settings" hidden>
         <div class="card">
           <div class="card-head"><span class="card-icon"><svg><use href="#i-user"/></svg></span><h2>Account</h2></div>
@@ -325,11 +428,21 @@
             <option value="fabric">Fabric</option>
             <option value="vanilla">Vanilla</option>
           </select>
+          <small class="muted" id="edit-loader-hint" hidden>Fabric needs 1.14 or newer.</small>
         </label>
       </div>
-      <label>Memory
-        <select id="edit-ram"></select>
-      </label>
+      <div class="two">
+        <label id="edit-mods-label">Starting mods
+          <select id="edit-mods">
+            <option value="perf">Performance pack</option>
+            <option value="none">No mods</option>
+          </select>
+        </label>
+        <label>Memory
+          <select id="edit-ram"></select>
+        </label>
+      </div>
+      <p class="warn small" id="edit-compat" hidden></p>
       <p class="error small" id="edit-error" hidden></p>
       <div class="dialog-actions">
         <button type="button" class="btn" id="edit-cancel">Cancel</button>
@@ -350,12 +463,104 @@
     </div>
   </div>
 
+  <div class="modal" id="relogin-modal" hidden>
+    <div class="dialog">
+      <h3>Sign in again</h3>
+      <p class="muted">Your Microsoft session has expired (password changed, access removed, or a long time without playing). Sign in again to keep playing online.</p>
+      <div class="dialog-actions">
+        <button class="btn" id="relogin-cancel">Later</button>
+        <button class="btn btn-light" id="relogin-confirm">Sign in</button>
+      </div>
+    </div>
+  </div>
+
   <div class="card-menu" id="card-menu" hidden>
     <button data-act="play">Play</button>
     <button data-act="edit">Edit</button>
     <button data-act="duplicate">Duplicate</button>
+    <button data-act="mods">Mods</button>
+    <button data-act="content">Worlds &amp; screenshots</button>
     <button data-act="folder">Open folder</button>
     <button data-act="delete" class="danger">Delete</button>
+  </div>
+
+  <!-- Détail d'un mod, d'un pack ou d'un shader -->
+  <div class="modal" id="project-modal" hidden>
+    <article class="project">
+      <header class="project-head">
+        <img id="project-icon" alt="">
+        <div class="project-titles">
+          <h2 id="project-title"></h2>
+          <p class="muted" id="project-desc"></p>
+          <div class="project-stats" id="project-stats"></div>
+        </div>
+        <div class="project-action" id="project-action"></div>
+        <button class="icon-btn" id="project-close" title="Close"><svg><use href="#i-x"/></svg></button>
+      </header>
+      <div class="project-bar">
+        <div class="segmented small" role="tablist">
+          <button data-ptab="description" role="tab">Description</button>
+          <button data-ptab="gallery" role="tab">Gallery</button>
+          <button data-ptab="versions" role="tab">Versions</button>
+        </div>
+        <div class="chips" id="project-links"></div>
+      </div>
+      <div class="project-content" id="project-content"></div>
+    </article>
+  </div>
+
+  <!-- Mondes et captures d'écran d'une instance -->
+  <div class="modal" id="content-modal" hidden>
+    <div class="dialog content-dialog">
+      <div class="content-head">
+        <img id="content-icon" alt="">
+        <h3 id="content-name"></h3>
+        <div class="segmented small" role="tablist">
+          <button data-ctab="worlds" role="tab">Worlds</button>
+          <button data-ctab="screenshots" role="tab">Screenshots</button>
+        </div>
+        <div class="grow"></div>
+        <button class="icon-btn" id="content-folder" title="Open folder"><svg><use href="#i-folder"/></svg></button>
+        <button class="icon-btn" id="content-close" title="Close"><svg><use href="#i-x"/></svg></button>
+      </div>
+      <div class="content-list" id="content-list"></div>
+    </div>
+  </div>
+
+  <!-- Paiement : aperçu seulement -->
+  <div class="modal" id="checkout-modal" hidden>
+    <div class="dialog">
+      <span class="tag-mini plus">Preview</span>
+      <h3 id="checkout-title"></h3>
+      <div class="checkout-price" id="checkout-price"></div>
+      <p class="muted" id="checkout-note"></p>
+      <p class="muted small">Payments aren't active yet, so nothing is charged. They will go through a secure payment provider (card, Apple Pay, PayPal).</p>
+      <button class="btn btn-light" id="checkout-close">Got it</button>
+    </div>
+  </div>
+
+  <!-- Le jeu a planté -->
+  <div class="modal" id="crash-modal" hidden>
+    <div class="dialog crash">
+      <div class="crash-head">
+        <span class="crash-icon"><svg><use href="#i-x"/></svg></span>
+        <div>
+          <h3>"<span id="crash-name"></span>" crashed</h3>
+          <p class="muted small">If you just added mods, try turning them off one at a time.</p>
+        </div>
+      </div>
+      <p class="crash-summary" id="crash-summary"></p>
+      <div class="segmented small" role="tablist">
+        <button data-crash="report" role="tab">Crash report</button>
+        <button data-crash="log" role="tab">Last log lines</button>
+      </div>
+      <pre class="crash-text" id="crash-text"></pre>
+      <div class="dialog-actions">
+        <button class="btn" id="crash-folder"><svg><use href="#i-folder"/></svg>Open folder</button>
+        <button class="btn" id="crash-copy"><svg><use href="#i-copy"/></svg>Copy</button>
+        <button class="btn btn-light" id="crash-close">Close</button>
+      </div>
+    </div>
   </div>
 
   <div class="modal" id="login-modal" hidden>
@@ -373,6 +578,8 @@
   <script src="voxel.js"></script>
   <script src="skin.js"></script>
   <script src="select.js"></script>
+  <script src="content.js"></script>
+  <script src="store.js"></script>
   <script src="main.js"></script>
 </body>
 </html>

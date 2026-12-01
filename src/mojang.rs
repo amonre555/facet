@@ -45,8 +45,13 @@ pub struct VersionJson {
     pub assets: String,
     pub downloads: VersionDownloads,
     pub libraries: Vec<Library>,
-    pub arguments: Arguments,
+    /// Format moderne (1.13+). Les versions plus anciennes n'ont que `minecraft_arguments`.
+    pub arguments: Option<Arguments>,
+    /// Ancien format (avant 1.13) : une seule chaîne d'arguments du jeu.
+    pub minecraft_arguments: Option<String>,
     pub java_version: Option<JavaVersion>,
+    /// Ex : "2011-11-17T22:00:00+00:00"
+    pub release_time: Option<String>,
 }
 
 /// Un fichier téléchargeable, avec son hash SHA1 pour vérifier l'intégrité.
@@ -69,11 +74,25 @@ pub struct Library {
     pub name: String,
     pub downloads: Option<LibraryDownloads>,
     pub rules: Option<Vec<Rule>>,
+    /// Anciennes versions : nom du jar de natives par OS (ex : {"osx": "natives-osx"}).
+    #[serde(default)]
+    pub natives: Option<HashMap<String, String>>,
+    /// Ce qu'il ne faut pas extraire du jar de natives (souvent "META-INF/").
+    #[serde(default)]
+    pub extract: Option<Extract>,
+}
+
+#[derive(Deserialize)]
+pub struct Extract {
+    #[serde(default)]
+    pub exclude: Vec<String>,
 }
 
 #[derive(Deserialize)]
 pub struct LibraryDownloads {
     pub artifact: Option<Artifact>,
+    #[serde(default)]
+    pub classifiers: Option<HashMap<String, Artifact>>,
 }
 
 #[derive(Deserialize)]
@@ -108,6 +127,12 @@ pub struct JavaVersion {
 #[derive(Deserialize)]
 pub struct AssetIndex {
     pub objects: HashMap<String, AssetObject>,
+    /// "pre-1.6" (jusqu'à 1.5.2) : les fichiers vont dans `<jeu>/resources/`.
+    #[serde(default)]
+    pub map_to_resources: bool,
+    /// "legacy" (1.6 à 1.7.2) : les fichiers vont dans `assets/virtual/legacy/`, sous leur vrai nom.
+    #[serde(default, rename = "virtual")]
+    pub is_virtual: bool,
 }
 
 #[derive(Deserialize)]
@@ -130,6 +155,8 @@ pub struct Rule {
 pub struct OsRule {
     pub name: Option<String>,
     pub arch: Option<String>,
+    /// Version précise de l'OS (ex : "^10\\.5\\.\\d$" pour Mac OS X 10.5).
+    pub version: Option<String>,
 }
 
 /// Le nom d'OS tel que Mojang l'écrit dans ses JSON.
@@ -147,6 +174,11 @@ fn rule_matches(rule: &Rule) -> bool {
             if name != current_os() {
                 return false;
             }
+        }
+        // Les règles liées à une version précise de l'OS visent des systèmes anciens
+        // (Mac OS X 10.5…) : on considère qu'elles ne nous concernent pas.
+        if os.version.is_some() {
+            return false;
         }
         if let Some(arch) = &os.arch {
             // Mojang n'utilise que "x86" (= 32 bits) ici.
