@@ -39,7 +39,6 @@ Taille estimée : **S** = une soirée, **M** = un week-end, **L** = plusieurs se
 |---|---|---|
 | **Plusieurs comptes** Microsoft, avec un sélecteur dans le menu du compte. | Prism, Lunar | M |
 | **Changer de skin et de cape** depuis Facet (API `api.minecraftservices.com/minecraft/profile/skins`), avec un aperçu 3D (skinview3d). | Modrinth App, Feather | M |
-| **Mises à jour des mods** : afficher « mise à jour disponible » et un bouton « Tout mettre à jour ». Garder la version installée de chaque mod dans `instance.json`. | Prism, Modrinth App | M |
 | **Import de modpacks** `.mrpack` (Modrinth) et export d'une instance en `.mrpack`. | Prism, Modrinth App | M |
 | **Réglages avancés par instance** : arguments JVM, chemin de Java, taille de fenêtre, plein écran. | Prism | S |
 | **Icône personnalisée** pour une instance (image ou bloc choisi). | Prism | S |

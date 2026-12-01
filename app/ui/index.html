@@ -10,6 +10,34 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- Écran de démarrage : le cristal s'assemble pendant que Facet charge le compte, les versions et le skin -->
+  <div class="splash" id="splash" role="status" aria-live="polite">
+    <div class="splash-glow"></div>
+    <svg class="splash-crystal" viewBox="0 0 64 64" aria-hidden="true">
+      <defs>
+        <linearGradient id="splash-glint" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+          <stop offset=".5" stop-color="#fff" stop-opacity=".95"/>
+          <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+        </linearGradient>
+        <clipPath id="splash-clip"><path d="M32 22 L40.7 27 L40.7 37 L32 42 L23.3 37 L23.3 27Z"/></clipPath>
+      </defs>
+      <g class="splash-body">
+        <path class="facet f1" d="M32 32 L32 8 L52.8 20Z" fill="#AFA9EC"/>
+        <path class="facet f2" d="M32 32 L52.8 20 L52.8 44Z" fill="#7F77DD"/>
+        <path class="facet f3" d="M32 32 L52.8 44 L32 56Z" fill="#3C3489"/>
+        <path class="facet f4" d="M32 32 L32 56 L11.2 44Z" fill="#534AB7"/>
+        <path class="facet f5" d="M32 32 L11.2 44 L11.2 20Z" fill="#7F77DD"/>
+        <path class="facet f6" d="M32 32 L11.2 20 L32 8Z" fill="#C4BEF4"/>
+        <path class="table" d="M32 22 L40.7 27 L40.7 37 L32 42 L23.3 37 L23.3 27Z" fill="#F1EFFF"/>
+        <g clip-path="url(#splash-clip)"><rect class="glint" x="-10" y="14" width="10" height="36" fill="url(#splash-glint)" transform="skewX(-20)"/></g>
+      </g>
+    </svg>
+    <strong class="splash-name">Facet</strong>
+    <div class="splash-bar"><span id="splash-fill"></span></div>
+    <small class="splash-step" id="splash-step">Starting…</small>
+  </div>
+
   <!-- Icônes SVG. Celles de la barre latérale (r-*) suivent le logo : formes géométriques simples, un seul trait. -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <symbol id="r-play" viewBox="0 0 24 24"><path d="M7.5 5.2v13.6L18.6 12z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>

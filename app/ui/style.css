@@ -1211,3 +1211,56 @@ body.in-game .crystal *, body.in-game .crystal-body { animation-play-state: paus
 @media (prefers-reduced-motion: reduce) {
   .store-item:hover { translate: none; }
 }
+
+/* ---------- Écran de démarrage ---------- */
+.splash {
+  position: fixed; inset: 0; z-index: 200;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  background: radial-gradient(ellipse at 50% 42%, #1a1734 0%, var(--bg) 62%);
+  transition: opacity .5s ease, filter .5s ease, transform .5s ease;
+}
+.splash.done { opacity: 0; filter: blur(6px); transform: scale(1.04); pointer-events: none; }
+.splash-glow {
+  position: absolute; width: 340px; height: 340px; border-radius: 50%;
+  top: calc(50% - 230px);
+  background: radial-gradient(circle, rgba(127, 119, 221, .35), transparent 65%);
+  opacity: 0; animation: splash-glow 1s ease-out .55s forwards, splash-breathe 3s ease-in-out 1.6s infinite;
+}
+.splash-crystal { position: relative; width: 120px; height: 120px; overflow: visible; filter: drop-shadow(0 10px 28px rgba(20, 15, 70, .7)); }
+.splash-body { transform-origin: 32px 32px; animation: splash-float 4s ease-in-out 1.1s infinite; }
+/* chaque facette arrive de sa direction et vient se poser au centre */
+.splash .facet { transform-box: view-box; transform-origin: 32px 32px; opacity: 0; animation: facet-in .6s cubic-bezier(.2, .8, .25, 1.15) forwards; }
+.splash .f1 { --dx: 0px; --dy: -14px; animation-delay: .05s; }
+.splash .f2 { --dx: 12px; --dy: -7px; animation-delay: .12s; }
+.splash .f3 { --dx: 12px; --dy: 7px; animation-delay: .19s; }
+.splash .f4 { --dx: 0px; --dy: 14px; animation-delay: .26s; }
+.splash .f5 { --dx: -12px; --dy: 7px; animation-delay: .33s; }
+.splash .f6 { --dx: -12px; --dy: -7px; animation-delay: .40s; }
+.splash .table { transform-box: fill-box; transform-origin: center; opacity: 0; animation: table-in .45s cubic-bezier(.2, .8, .25, 1.3) .65s forwards; }
+.splash .glint { animation: glint 2.2s cubic-bezier(.5, 0, .3, 1) 1.1s infinite; }
+.splash-name { font-size: 22px; letter-spacing: .04em; opacity: 0; animation: splash-rise .5s ease-out .7s forwards; }
+.splash-bar {
+  width: 180px; height: 4px; border-radius: 99px; overflow: hidden;
+  background: rgba(255, 255, 255, .08);
+  opacity: 0; animation: splash-rise .5s ease-out .85s forwards;
+}
+.splash-bar span {
+  display: block; height: 100%; width: calc(var(--p, 0) * 100%);
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--gem-4), var(--gem-2));
+  box-shadow: 0 0 12px rgba(175, 169, 236, .6);
+  transition: width .35s ease;
+}
+.splash-step { color: var(--muted); font-size: 12.5px; min-height: 1.2em; opacity: 0; animation: splash-rise .5s ease-out .95s forwards; }
+@keyframes facet-in {
+  from { opacity: 0; transform: translate(calc(var(--dx) * 2.2), calc(var(--dy) * 2.2)) scale(.6) rotate(-14deg); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes table-in { from { opacity: 0; transform: scale(.3); } to { opacity: 1; transform: none; } }
+@keyframes splash-float { 50% { transform: translateY(-4px) rotate(3deg); } }
+@keyframes splash-glow { to { opacity: 1; } }
+@keyframes splash-breathe { 50% { transform: scale(1.12); opacity: .7; } }
+@keyframes splash-rise { from { opacity: 0; translate: 0 6px; } to { opacity: 1; translate: 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .splash *, .splash { animation-duration: .01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
+}

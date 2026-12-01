@@ -1490,7 +1490,34 @@ window.addEventListener("unhandledrejection", (e) => log(`UI error: ${e.reason}`
 
 // ---------- Démarrage ----------
 
+/** Écran de démarrage : avance la barre et dit ce qui se charge. */
+const splash = { start: performance.now() };
+function splashStep(text, progress) {
+  $("splash-step").textContent = text;
+  $("splash-fill").style.setProperty("--p", progress);
+}
+/** Le cache une fois tout prêt (au moins 1,2 s, le temps que le cristal s'assemble). */
+async function hideSplash() {
+  splashStep("Ready", 1);
+  const wait = 1200 - (performance.now() - splash.start);
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  const el = $("splash");
+  el.classList.add("done");
+  setTimeout(() => el.remove(), 600);
+}
+const timeout = (ms) => new Promise((r) => setTimeout(r, ms));
+
 (async function init() {
+  try {
+    await start();
+  } catch (e) {
+    log(`Startup: ${e}`);
+  } finally {
+    hideSplash();
+  }
+})();
+
+async function start() {
   FacetSelect.enhanceAll();
   const tile = document.querySelector(".brand-tile");
   if (tile) crystalSpeed(tile);
@@ -1498,6 +1525,7 @@ window.addEventListener("unhandledrejection", (e) => log(`UI error: ${e.reason}`
   $("pseudo").value = settings.pseudo;
   $("snapshots").checked = settings.snapshots;
 
+  splashStep("Checking your computer…", 0.1);
   state.perfPack = await invoke("perf_pack");
   const totalRam = await invoke("system_ram_mb");
   state.ramMax = Math.max(2048, Math.floor((totalRam * 0.75) / 512) * 512);
@@ -1510,16 +1538,19 @@ window.addEventListener("unhandledrejection", (e) => log(`UI error: ${e.reason}`
       .map((mb) => el("button", { class: "btn small", "data-mb": mb, onclick: () => { settings.ram = mb; save(); renderRam(); } }, gb(mb))),
   );
 
+  splashStep("Loading your account…", 0.25);
   state.account = await invoke("account");
   renderAccount();
   renderRam();
   renderFilters();
 
+  splashStep("Fetching Minecraft versions…", 0.4);
   try {
     state.versions = await invoke("versions");
   } catch (err) {
     setStatus(`Cannot load versions: ${err}`, true);
   }
+  splashStep("Loading your instances…", 0.6);
   await reloadInstances();
   await migrateOldSettings();
   await restorePackOnce();
@@ -1532,7 +1563,6 @@ window.addEventListener("unhandledrejection", (e) => log(`UI error: ${e.reason}`
     // il regarde le bouton PLAY quand la souris passe dessus
     $("play").addEventListener("mouseenter", () => state.player.lookAt($("play")));
     $("play").addEventListener("mouseleave", () => state.player.lookAt(null));
-    loadSkin();
   } catch (e) {
     log(`3D player unavailable: ${e}`);
   }
@@ -1540,4 +1570,9 @@ window.addEventListener("unhandledrejection", (e) => log(`UI error: ${e.reason}`
   showPage("home"); // on ouvre toujours sur la page du bouton PLAY
   loadNews();
   loadDetails(cur().mods);
-})();
+  // le skin (et le rafraîchissement de la session) avant d'ouvrir ; 6 s au plus, hors connexion compris
+  if (state.player) {
+    splashStep(state.account ? "Signing in and loading your skin…" : "Loading your character…", 0.8);
+    await Promise.race([loadSkin(), timeout(6000)]);
+  }
+}
