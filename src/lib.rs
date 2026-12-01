@@ -9,6 +9,7 @@ mod launch;
 mod content;
 mod mods;
 mod mojang;
+mod mrpack;
 mod news;
 pub mod report;
 mod runtime;
@@ -577,6 +578,16 @@ pub async fn project_page(slug: &str, game: &str, kind: Kind) -> Result<ProjectP
 }
 
 /// Infos (titre, icône…) d'une liste de mods.
+/// Crée une instance à partir d'un modpack Modrinth (.mrpack).
+pub async fn import_mrpack(path: &Path) -> Result<Instance> {
+    mrpack::import(&http()?, path).await
+}
+
+/// Exporte une instance en modpack Modrinth (.mrpack).
+pub async fn export_mrpack(id: &str, out: &Path) -> Result<()> {
+    mrpack::export(&http()?, id, out).await
+}
+
 /// Mods de la liste sans version Fabric pour `game`.
 pub async fn unavailable_mods(slugs: &[String], game: &str) -> Result<Vec<String>> {
     mods::unavailable(&http()?, slugs, game).await

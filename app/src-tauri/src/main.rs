@@ -42,6 +42,36 @@ fn logout() {
     launcher::logout()
 }
 
+/// Choisit un .mrpack (fenêtre du système) et en fait une instance. None : annulé.
+#[tauri::command]
+async fn import_mrpack(app: tauri::AppHandle) -> Result<Option<launcher::Instance>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(file) = app.dialog().file().add_filter("Modrinth modpack", &["mrpack"]).blocking_pick_file() else {
+        return Ok(None);
+    };
+    let path = file.into_path().map_err(|e| e.to_string())?;
+    launcher::import_mrpack(&path).await.map(Some).map_err(err)
+}
+
+/// Exporte une instance en .mrpack, à l'endroit choisi. None : annulé, sinon le chemin.
+#[tauri::command]
+async fn export_mrpack(app: tauri::AppHandle, id: String, name: String) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let file_name: String = name.chars().filter(|c| !"/\\:*?\"<>|".contains(*c)).collect();
+    let Some(file) = app
+        .dialog()
+        .file()
+        .add_filter("Modrinth modpack", &["mrpack"])
+        .set_file_name(format!("{file_name}.mrpack"))
+        .blocking_save_file()
+    else {
+        return Ok(None);
+    };
+    let path = file.into_path().map_err(|e| e.to_string())?;
+    launcher::export_mrpack(&id, &path).await.map_err(err)?;
+    Ok(Some(path.display().to_string()))
+}
+
 #[tauri::command]
 async fn capes() -> Result<Vec<launcher::auth::Cape>, String> {
     launcher::capes().await.map_err(err)
@@ -251,6 +281,7 @@ fn open_folder(sub: String) -> Result<(), String> {
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             // En développement, on réutilise le dossier data/ du projet (déjà téléchargé).
             // Dans l'app finale, les données vont dans le dossier d'application du système.
@@ -300,6 +331,8 @@ fn main() {
             switch_account,
             capes,
             set_cape,
+            import_mrpack,
+            export_mrpack,
             set_skin,
             unavailable_mods,
             list_instances,

@@ -206,6 +206,35 @@ async function updateCurrent(changes) {
   renderInstances();
 }
 
+// ---------- Modpacks Modrinth (.mrpack) ----------
+
+$("import-pack").onclick = async () => {
+  const btn = $("import-pack");
+  btn.disabled = true;
+  try {
+    const inst = await invoke("import_mrpack");
+    if (!inst) return; // annulé
+    await reloadInstances();
+    select(inst.id);
+    toast(`"${inst.name}" imported`);
+  } catch (e) {
+    toast(String(e));
+    log(`Modpack: ${e}`);
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+async function exportPack(inst) {
+  toast(`Exporting "${inst.name}"…`);
+  try {
+    const path = await invoke("export_mrpack", { id: inst.id, name: inst.name });
+    if (path) toast(`Saved to ${path.split(/[\\/]/).pop()}`);
+  } catch (e) {
+    toast(String(e));
+  }
+}
+
 /** Ouvre la page Mods directement sur les mods installés de cette instance. */
 function openMods(inst, view = "installed") {
   if (inst.id !== cur()?.id) select(inst.id);
@@ -469,6 +498,7 @@ $("card-menu").onclick = async (e) => {
   } else if (act === "folder") invoke("open_folder", { sub: `instances/${inst.id}` });
   else if (act === "content") openInstanceContent(inst);
   else if (act === "mods") openMods(inst);
+  else if (act === "export") exportPack(inst);
   else if (act === "delete") {
     state.menuFor = inst;
     $("delete-name").textContent = inst.name;

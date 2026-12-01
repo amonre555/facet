@@ -29,6 +29,7 @@ Taille estimée : **S** = une soirée, **M** = un week-end, **L** = plusieurs se
 - Premier lancement : choix du compte (Microsoft ou hors-ligne), puis création de la première instance.
 - Réglages avancés par instance (arguments Java, Java personnalisé, taille de fenêtre, plein écran) et icône personnalisée (îles, blocs ou image importée).
 - Skin et cape depuis les réglages : envoi d'un skin (classique ou fin), skin par défaut, choix de la cape ou aucune.
+- Modpacks Modrinth : import d'un `.mrpack` dans une nouvelle instance, export d'une instance (aussi en ligne de commande : `import`, `export`).
 
 ## 1. Indispensable (fiabilité)
 
@@ -42,7 +43,6 @@ Taille estimée : **S** = une soirée, **M** = un week-end, **L** = plusieurs se
 
 | Tâche | Inspiré de | Taille |
 |---|---|---|
-| **Import de modpacks** `.mrpack` (Modrinth) et export d'une instance en `.mrpack`. | Prism, Modrinth App | M |
 | **Autres loaders** : Quilt, NeoForge, Forge. | Prism | L |
 
 ## 3. Idées inspirées de Lunar Client

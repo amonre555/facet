@@ -38,7 +38,7 @@ fn key(name: &str) -> String {
 }
 
 /// Dernière version stable du loader Fabric pour cette version du jeu.
-async fn latest_loader(client: &reqwest::Client, game: &str) -> Result<String> {
+pub(crate) async fn latest_loader(client: &reqwest::Client, game: &str) -> Result<String> {
     let list: Vec<Value> = client
         .get(format!("{META}/versions/loader/{game}"))
         .send()

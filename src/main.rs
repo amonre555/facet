@@ -8,7 +8,7 @@
 //!
 //! Options de launch/offline : --fabric, --mods a,b,c, --ram 4096
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use launcher::PlayOptions;
 
 #[tokio::main]
@@ -43,6 +43,18 @@ async fn main() -> Result<()> {
                 println!("  {}", v.id);
             }
         }
+        Some("import") => {
+            let path = args.get(1).context("usage: launcher import <file.mrpack>")?;
+            let inst = launcher::import_mrpack(std::path::Path::new(path)).await?;
+            println!("Imported into \"{}\" ({}) ✔", inst.name, inst.id);
+        }
+        Some("export") => {
+            let (Some(id), Some(out)) = (args.get(1), args.get(2)) else {
+                anyhow::bail!("usage: launcher export <instance> <file.mrpack>");
+            };
+            launcher::export_mrpack(id, std::path::Path::new(out)).await?;
+            println!("Exported to {out} ✔");
+        }
         Some("login") => println!("Signed in as {} ✔", launcher::login().await?),
         Some("logout") => {
             launcher::logout();
@@ -62,7 +74,7 @@ async fn main() -> Result<()> {
             .await?;
         }
         _ => println!(
-            "Usage:\n  launcher list\n  launcher login\n  launcher logout\n  launcher launch [version]\n  launcher offline [version] [username]\n\nlaunch/offline options:\n  --fabric           Fabric + performance pack (Sodium, Lithium…)\n  --mods a,b,c       Fabric + these Modrinth mods (slugs)\n  --ram 4096         Max game memory in MB"
+            "Usage:\n  launcher list\n  launcher login\n  launcher logout\n  launcher launch [version]\n  launcher offline [version] [username]\n  launcher import <file.mrpack>\n  launcher export <instance> <file.mrpack>\n\nlaunch/offline options:\n  --fabric           Fabric + performance pack (Sodium, Lithium…)\n  --mods a,b,c       Fabric + these Modrinth mods (slugs)\n  --ram 4096         Max game memory in MB"
         ),
     }
     Ok(())
