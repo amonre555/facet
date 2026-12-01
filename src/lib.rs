@@ -4,10 +4,12 @@
 pub mod auth;
 mod download;
 mod fabric;
+mod forge;
 pub mod instances;
 mod launch;
 mod content;
 mod mods;
+pub mod loader;
 mod mojang;
 mod mrpack;
 mod news;
@@ -16,6 +18,7 @@ mod runtime;
 
 use anyhow::{Context, Result};
 use download::{Job, download_all, fetch_json_cached};
+use loader::Loader;
 use mojang::*;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -150,28 +153,18 @@ fn maven_path(name: &str) -> String {
     format!("{group}/{artifact}/{version}/{artifact}-{version}{classifier}.jar")
 }
 
-/// Télécharge tout ce qu'il faut pour une version. Renvoie le JSON et le classpath.
-async fn install(client: &reqwest::Client, entry: &ManifestEntry, with_fabric: bool) -> Result<(VersionJson, Vec<PathBuf>)> {
+/// Télécharge le jar du client et les librairies d'une version (et extrait les natives des
+/// anciennes versions). Renvoie le classpath.
+async fn install_libraries(
+    client: &reqwest::Client,
+    version: &VersionJson,
+    client_jar: &Path,
+    natives_dir: &Path,
+) -> Result<Vec<PathBuf>> {
     let root = data_dir();
-    let version_dir = root.join("versions").join(&entry.id);
-
-    report::log(format!("Installing {} ({})", entry.id, entry.kind));
-    let mut version: VersionJson = fetch_json_cached(
-        client,
-        &entry.url,
-        &version_dir.join(format!("{}.json", entry.id)),
-        Some(&entry.sha1),
-    )
-    .await?;
-    if with_fabric {
-        version = fabric::apply(client, &root, version).await?;
-    }
-
-    // 1) Client + librairies
-    let client_jar = version_dir.join(format!("{}.jar", version.id));
     let mut jobs = vec![Job {
         url: version.downloads.client.url.clone(),
-        path: client_jar.clone(),
+        path: client_jar.to_path_buf(),
         sha1: version.downloads.client.sha1.clone(),
         size: version.downloads.client.size,
     }];
@@ -193,7 +186,7 @@ async fn install(client: &reqwest::Client, entry: &ManifestEntry, with_fabric: b
             size: artifact.size,
         });
     }
-    classpath.push(client_jar);
+    classpath.push(client_jar.to_path_buf());
 
     // Natives des anciennes versions (avant 1.19) : des jars à part, à extraire avant le lancement.
     let mut native_jars: Vec<(PathBuf, Vec<String>)> = Vec::new();
@@ -228,8 +221,34 @@ async fn install(client: &reqwest::Client, entry: &ManifestEntry, with_fabric: b
     }
     download_all(client, "Client + libraries", jobs).await?;
     if !native_jars.is_empty() {
-        extract_natives(&native_jars, &version_dir.join("natives"))?;
+        extract_natives(&native_jars, natives_dir)?;
     }
+    Ok(classpath)
+}
+
+/// Télécharge tout ce qu'il faut pour une version. Renvoie le JSON et le classpath.
+async fn install(client: &reqwest::Client, entry: &ManifestEntry, loader: Loader) -> Result<(VersionJson, Vec<PathBuf>)> {
+    let root = data_dir();
+    let version_dir = root.join("versions").join(&entry.id);
+
+    report::log(format!("Installing {} ({})", entry.id, entry.kind));
+    let mut version: VersionJson = fetch_json_cached(
+        client,
+        &entry.url,
+        &version_dir.join(format!("{}.json", entry.id)),
+        Some(&entry.sha1),
+    )
+    .await?;
+    match loader {
+        Loader::Fabric => version = fabric::apply(client, &root, version, fabric::Flavor::Fabric).await?,
+        Loader::Quilt => version = fabric::apply(client, &root, version, fabric::Flavor::Quilt).await?,
+        // Forge / NeoForge : leur installateur a besoin de Java, il passe après (voir play)
+        Loader::Vanilla | Loader::Forge | Loader::NeoForge => {}
+    }
+
+    // 1) Client + librairies (+ natives des anciennes versions)
+    let client_jar = version_dir.join(format!("{}.jar", entry.id));
+    let classpath = install_libraries(client, &version, &client_jar, &version_dir.join("natives")).await?;
 
     // 2) Assets (partagés entre toutes les versions, rangés par hash)
     let index_id = version.asset_index.id.clone().unwrap_or(version.assets.clone());
@@ -537,7 +556,8 @@ pub async fn update_file(instance: &str, kind: Kind, file: &str, game: &str) -> 
 /// Télécharge tout de suite les mods de la liste (dernières versions) sans lancer le jeu.
 pub async fn update_mods(instance: &str, game: &str, wanted: &[String]) -> Result<()> {
     let mods_dir = instances::dir(instance)?.join("mods");
-    mods::install(&http()?, &mods_dir, game, wanted).await
+    let loader = Loader::parse(&instances::get(instance)?.loader)?;
+    mods::install(&http()?, &mods_dir, game, loader, wanted).await
 }
 pub async fn install_pack(instance: &str, kind: Kind, slug: &str, game: &str) -> Result<String> {
     content::install_pack(&http()?, instance, kind, slug, game).await
@@ -560,21 +580,22 @@ pub fn stop_game() -> bool {
     launch::stop()
 }
 
-/// Recherche de mods Fabric pour une version du jeu.
+/// Recherche de mods pour une version du jeu et un loader.
 pub async fn search_mods(
     query: &str,
     game: &str,
     kind: Kind,
+    loader: &str,
     filters: &ModFilters,
     sort: &str,
     offset: u32,
 ) -> Result<SearchResult> {
-    mods::search(&http()?, query, game, kind, filters, sort, offset).await
+    mods::search(&http()?, query, game, kind, Loader::parse(loader)?, filters, sort, offset).await
 }
 
 /// Page de détail d'un mod, d'un pack de ressources ou d'un shader.
-pub async fn project_page(slug: &str, game: &str, kind: Kind) -> Result<ProjectPage> {
-    mods::project(&http()?, slug, game, kind).await
+pub async fn project_page(slug: &str, game: &str, kind: Kind, loader: &str) -> Result<ProjectPage> {
+    mods::project(&http()?, slug, game, kind, Loader::parse(loader)?).await
 }
 
 /// Infos (titre, icône…) d'une liste de mods.
@@ -588,9 +609,9 @@ pub async fn export_mrpack(id: &str, out: &Path) -> Result<()> {
     mrpack::export(&http()?, id, out).await
 }
 
-/// Mods de la liste sans version Fabric pour `game`.
-pub async fn unavailable_mods(slugs: &[String], game: &str) -> Result<Vec<String>> {
-    mods::unavailable(&http()?, slugs, game).await
+/// Mods de la liste sans version pour ce loader et `game`.
+pub async fn unavailable_mods(slugs: &[String], game: &str, loader: &str) -> Result<Vec<String>> {
+    mods::unavailable(&http()?, slugs, game, Loader::parse(loader)?).await
 }
 
 pub async fn mod_details(slugs: &[String]) -> Result<Vec<ModInfo>> {
@@ -601,7 +622,12 @@ pub async fn mod_details(slugs: &[String]) -> Result<Vec<ModInfo>> {
 pub struct PlayOptions {
     /// None = dernière release
     pub version: Option<String>,
+    /// Ancienne option : Fabric (remplacée par `loader`)
+    #[serde(default)]
     pub fabric: bool,
+    /// "vanilla", "fabric", "quilt", "forge" ou "neoforge" (sinon : `fabric`)
+    #[serde(default)]
+    pub loader: Option<String>,
     /// Mods Modrinth à installer (si Fabric). None = pack de performance
     pub mods: Option<Vec<String>>,
     pub ram_mb: u32,
@@ -656,25 +682,28 @@ pub async fn play(opts: PlayOptions) -> Result<()> {
         .find(|v| v.id == id)
         .with_context(|| format!("unknown version: {id}"))?;
 
+    let loader = match &opts.loader {
+        Some(l) => Loader::parse(l)?,
+        None if opts.fabric => Loader::Fabric,
+        None => Loader::Vanilla,
+    };
     let start = std::time::Instant::now();
-    let (version, classpath) = install(&client, entry, opts.fabric).await?;
+    let (version, classpath) = install(&client, entry, loader).await?;
 
     // Chaque instance a son propre dossier (mondes, réglages, mods).
     let game_dir = match &opts.instance {
         Some(id) => instances::dir(id)?,
         None => {
-            let loader = if opts.fabric { "fabric" } else { "vanilla" };
-            data_dir().join("instances").join(format!("{}-{loader}", version.id))
+            data_dir().join("instances").join(format!("{}-{}", version.id, loader.id()))
         }
     };
     std::fs::create_dir_all(&game_dir)?;
     let game_assets = place_legacy_assets(&data_dir(), &version, &game_dir)?;
-    if opts.fabric {
-        let wanted = opts
-            .mods
-            .clone()
-            .unwrap_or_else(|| mods::PERF_PACK.iter().map(|s| s.to_string()).collect());
-        mods::install(&client, &game_dir.join("mods"), &version.id, &wanted).await?;
+    if loader.has_mods() {
+        let wanted = opts.mods.clone().unwrap_or_else(|| {
+            if loader.uses_perf_pack() { mods::PERF_PACK.iter().map(|s| s.to_string()).collect() } else { vec![] }
+        });
+        mods::install(&client, &game_dir.join("mods"), &entry.id, loader, &wanted).await?;
     }
     // réglages avancés de l'instance (Java, arguments, fenêtre)
     let inst = opts.instance.as_deref().and_then(|id| instances::get(id).ok());
@@ -695,6 +724,17 @@ pub async fn play(opts: PlayOptions) -> Result<()> {
                 .unwrap_or("java-runtime-delta".into());
             runtime::ensure(&client, &data_dir(), &component).await?
         }
+    };
+    // Forge / NeoForge : leur installateur tourne avec ce Java, puis on refait le classpath
+    let (version, classpath) = if matches!(loader, Loader::Forge | Loader::NeoForge) {
+        let root = data_dir();
+        let version = forge::apply(&client, &root, &java, version, loader).await?;
+        let vanilla_dir = root.join("versions").join(&entry.id);
+        let classpath =
+            install_libraries(&client, &version, &vanilla_dir.join(format!("{}.jar", entry.id)), &vanilla_dir.join("natives")).await?;
+        (version, classpath)
+    } else {
+        (version, classpath)
     };
     let mut jvm_extra = Vec::new();
     if needs_legacyfix(&version) {

@@ -17,9 +17,9 @@ pub struct Instance {
     pub id: String,
     pub name: String,
     pub version: String,
-    /// "vanilla" ou "fabric"
+    /// "vanilla", "fabric", "quilt", "forge" ou "neoforge"
     pub loader: String,
-    /// Mods Modrinth (slugs), utilisés seulement avec Fabric
+    /// Mods Modrinth (slugs), utilisés avec un loader de mods
     pub mods: Vec<String>,
     /// Mods de la liste mis en pause : ni téléchargés ni chargés au lancement
     pub disabled: Vec<String>,
@@ -168,9 +168,7 @@ pub fn save(mut inst: Instance) -> Result<Instance> {
     if inst.name.is_empty() {
         bail!("give the instance a name");
     }
-    if inst.loader != "fabric" && inst.loader != "vanilla" {
-        bail!("unknown loader: {}", inst.loader);
-    }
+    crate::loader::Loader::parse(&inst.loader)?;
     if inst.icon.as_ref().is_some_and(|i| i.len() > 300_000) {
         bail!("this image is too big for an icon");
     }

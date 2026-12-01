@@ -19,6 +19,7 @@ async fn main() -> Result<()> {
     let mut fabric = false;
     let mut mods: Option<Vec<String>> = None;
     let mut ram_mb = 4096;
+    let mut loader: Option<String> = None;
     let mut it = raw.into_iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -29,6 +30,7 @@ async fn main() -> Result<()> {
                 let list = it.next().unwrap_or_default();
                 mods = Some(list.split(',').filter(|s| !s.is_empty()).map(String::from).collect());
             }
+            "--loader" => loader = it.next(),
             "--ram" => ram_mb = it.next().and_then(|r| r.parse().ok()).unwrap_or(ram_mb),
             _ => args.push(a),
         }
@@ -64,6 +66,7 @@ async fn main() -> Result<()> {
             launcher::play(PlayOptions {
                 version: args.get(1).cloned(),
                 fabric,
+                loader: loader.clone(),
                 mods,
                 ram_mb,
                 instance: None,
@@ -74,7 +77,7 @@ async fn main() -> Result<()> {
             .await?;
         }
         _ => println!(
-            "Usage:\n  launcher list\n  launcher login\n  launcher logout\n  launcher launch [version]\n  launcher offline [version] [username]\n  launcher import <file.mrpack>\n  launcher export <instance> <file.mrpack>\n\nlaunch/offline options:\n  --fabric           Fabric + performance pack (Sodium, Lithium…)\n  --mods a,b,c       Fabric + these Modrinth mods (slugs)\n  --ram 4096         Max game memory in MB"
+            "Usage:\n  launcher list\n  launcher login\n  launcher logout\n  launcher launch [version]\n  launcher offline [version] [username]\n  launcher import <file.mrpack>\n  launcher export <instance> <file.mrpack>\n\nlaunch/offline options:\n  --fabric           Fabric + performance pack (Sodium, Lithium…)\n  --loader <name>    vanilla, fabric, quilt, forge or neoforge\n  --mods a,b,c       Fabric + these Modrinth mods (slugs)\n  --ram 4096         Max game memory in MB"
         ),
     }
     Ok(())

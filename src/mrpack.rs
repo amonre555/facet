@@ -62,10 +62,15 @@ pub async fn import(client: &reqwest::Client, pack: &Path) -> Result<Instance> {
         bail!("this modpack is for {}, not Minecraft", index.game);
     }
     let game = index.dependencies.get("minecraft").context("the modpack does not say which Minecraft version it needs")?;
-    let loader = if index.dependencies.contains_key("fabric-loader") {
+    let deps = &index.dependencies;
+    let loader = if deps.contains_key("fabric-loader") {
         "fabric"
-    } else if let Some(other) = ["quilt-loader", "forge", "neoforge"].iter().find(|l| index.dependencies.contains_key(**l)) {
-        bail!("this modpack uses {other}, which Facet does not support yet");
+    } else if deps.contains_key("quilt-loader") {
+        "quilt"
+    } else if deps.contains_key("neoforge") {
+        "neoforge"
+    } else if deps.contains_key("forge") {
+        "forge"
     } else {
         "vanilla"
     };
@@ -208,8 +213,15 @@ pub async fn export(client: &reqwest::Client, id: &str, out: &Path) -> Result<()
     }
 
     let mut dependencies = HashMap::from([("minecraft".to_string(), inst.version.clone())]);
-    if inst.loader == "fabric" {
-        dependencies.insert("fabric-loader".into(), crate::fabric::latest_loader(client, &inst.version).await?);
+    use crate::fabric::{Flavor, latest_loader};
+    match inst.loader.as_str() {
+        "fabric" => drop(dependencies.insert("fabric-loader".into(), latest_loader(client, &inst.version, Flavor::Fabric).await?)),
+        "quilt" => drop(dependencies.insert("quilt-loader".into(), latest_loader(client, &inst.version, Flavor::Quilt).await?)),
+        "forge" | "neoforge" => {
+            let v = crate::forge::loader_version(client, &inst.version, &inst.loader).await?;
+            dependencies.insert(inst.loader.clone(), v);
+        }
+        _ => {}
     }
     let index = Index {
         format_version: 1,

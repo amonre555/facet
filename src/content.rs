@@ -42,11 +42,12 @@ impl Kind {
         }
     }
     /// Loaders à demander à Modrinth pour ce type de contenu
-    pub fn loaders(self) -> &'static [&'static str] {
+    pub fn loaders(self, loader: crate::loader::Loader) -> Vec<&'static str> {
         match self {
-            Kind::Mod => &["fabric"],
-            Kind::ResourcePack => &["minecraft"],
-            Kind::Shader => &["iris", "optifine"],
+            Kind::Mod if loader.has_mods() => loader.modrinth().to_vec(),
+            Kind::Mod => vec!["fabric"],
+            Kind::ResourcePack => vec!["minecraft"],
+            Kind::Shader => vec!["iris", "optifine"],
         }
     }
     fn accepts(self, name: &str) -> bool {
@@ -138,6 +139,14 @@ fn managed_mods(dir: &Path) -> Vec<String> {
 
 /// Liste les fichiers d'un dossier de l'instance et les reconnaît sur Modrinth.
 /// Sans connexion, on renvoie quand même la liste, sans titres ni mises à jour.
+/// Le loader de l'instance (Fabric si on ne sait pas le lire).
+fn instance_loader(instance: &str) -> crate::loader::Loader {
+    crate::instances::get(instance)
+        .ok()
+        .and_then(|i| crate::loader::Loader::parse(&i.loader).ok())
+        .unwrap_or(crate::loader::Loader::Fabric)
+}
+
 pub async fn scan(client: &reqwest::Client, instance: &str, kind: Kind, game: &str) -> Result<Vec<InstalledFile>> {
     let dir = folder(instance, kind)?;
     let managed = if kind == Kind::Mod { managed_mods(&dir) } else { vec![] };
@@ -168,7 +177,7 @@ pub async fn scan(client: &reqwest::Client, instance: &str, kind: Kind, game: &s
             .post(format!("{API}/version_files/update"))
             .json(&serde_json::json!({
                 "hashes": hashes, "algorithm": "sha1",
-                "loaders": kind.loaders(), "game_versions": [game],
+                "loaders": kind.loaders(instance_loader(instance)), "game_versions": [game],
             }))
             .send()
             .await
@@ -261,7 +270,7 @@ pub async fn update_file(client: &reqwest::Client, instance: &str, kind: Kind, f
     let v: Version = client
         .post(format!("{API}/version_file/{hash}/update"))
         .query(&[("algorithm", "sha1")])
-        .json(&serde_json::json!({ "loaders": kind.loaders(), "game_versions": [game] }))
+        .json(&serde_json::json!({ "loaders": kind.loaders(instance_loader(instance)), "game_versions": [game] }))
         .send()
         .await?
         .error_for_status()
@@ -296,7 +305,7 @@ pub async fn install_pack(client: &reqwest::Client, instance: &str, kind: Kind, 
     let versions: Vec<Version> = client
         .get(format!("{API}/project/{slug}/version"))
         .query(&[
-            ("loaders", serde_json::to_string(kind.loaders())?),
+            ("loaders", serde_json::to_string(&kind.loaders(instance_loader(instance)))?),
             ("game_versions", serde_json::to_string(&[game])?),
         ])
         .send()

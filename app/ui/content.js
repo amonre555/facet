@@ -128,7 +128,7 @@ function fileRow({ f, role, unavailable }) {
         title,
         tag ? el("span", { class: `tag-mini ${role}`, title: tag[1] }, tag[0]) : null,
         unavailable
-          ? el("span", { class: "tag-mini unavailable", title: `No Fabric version for ${unavailable} on Modrinth yet: skipped at launch` }, `Not for ${unavailable}`)
+          ? el("span", { class: "tag-mini unavailable", title: `No ${loaderLabel(cur().loader)} version for ${unavailable} on Modrinth yet: skipped at launch` }, `Not for ${unavailable}`)
           : null,
       ),
       el(
@@ -266,8 +266,8 @@ function packButton(m) {
 /** Les shaders ont besoin d'Iris (sur Fabric) : on l'ajoute à la liste des mods si besoin. */
 async function ensureIris() {
   const inst = cur();
-  if (inst.loader !== "fabric") {
-    toast("Shader added. Switch this instance to Fabric to use it (Iris needs Fabric)");
+  if (!fabricLike(inst.loader)) {
+    toast("Shader added. Switch this instance to Fabric or Quilt to use it (Iris needs one of them)");
     return;
   }
   if (!inst.mods.includes("iris")) {
@@ -403,7 +403,7 @@ async function openProject(slug, kind = state.kind) {
   $("project-content").replaceChildren(el("p", { class: "muted" }, "Loading…"));
   $("project-modal").hidden = false;
   try {
-    const p = await invoke("project_page", { slug, game: inst.version, kind });
+    const p = await invoke("project_page", { slug, game: inst.version, kind, loader: inst.loader });
     if ($("project-modal").hidden) return;
     project.page = p;
     renderProject();

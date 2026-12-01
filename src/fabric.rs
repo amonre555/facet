@@ -1,4 +1,4 @@
-//! Fabric : un « profil » JSON qui hérite de la version vanilla.
+//! Fabric et Quilt : un « profil » JSON qui hérite de la version vanilla (même format pour les deux).
 //! On récupère le profil, puis on le fusionne avec le JSON vanilla :
 //! librairies Fabric en plus, classe principale remplacée, arguments ajoutés.
 
@@ -9,7 +9,33 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::path::Path;
 
-const META: &str = "https://meta.fabricmc.net/v2";
+/// Fabric ou Quilt : seuls le serveur de métadonnées et le nom changent.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Flavor {
+    Fabric,
+    Quilt,
+}
+
+impl Flavor {
+    fn meta(self) -> &'static str {
+        match self {
+            Flavor::Fabric => "https://meta.fabricmc.net/v2",
+            Flavor::Quilt => "https://meta.quiltmc.org/v3",
+        }
+    }
+    fn name(self) -> &'static str {
+        match self {
+            Flavor::Fabric => "Fabric",
+            Flavor::Quilt => "Quilt",
+        }
+    }
+    fn prefix(self) -> &'static str {
+        match self {
+            Flavor::Fabric => "fabric-loader",
+            Flavor::Quilt => "quilt-loader",
+        }
+    }
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -38,34 +64,48 @@ fn key(name: &str) -> String {
 }
 
 /// Dernière version stable du loader Fabric pour cette version du jeu.
-pub(crate) async fn latest_loader(client: &reqwest::Client, game: &str) -> Result<String> {
+pub(crate) async fn latest_loader(client: &reqwest::Client, game: &str, flavor: Flavor) -> Result<String> {
     let list: Vec<Value> = client
-        .get(format!("{META}/versions/loader/{game}"))
+        .get(format!("{}/versions/loader/{game}", flavor.meta()))
         .send()
         .await?
         .error_for_status()?
         .json()
         .await?;
-    let pick = list
-        .iter()
-        .find(|v| v["loader"]["stable"] == true)
-        .or(list.first())
-        .with_context(|| format!("Fabric is not available (yet) for {game}"))?;
-    Ok(pick["loader"]["version"].as_str().context("invalid Fabric response")?.into())
+    let version = |v: &Value| v["loader"]["version"].as_str().unwrap_or_default().to_string();
+    let pick = match flavor {
+        // Fabric marque ses versions « stable », la plus récente d'abord
+        Flavor::Fabric => list.iter().find(|v| v["loader"]["stable"] == true).or(list.first()).map(version),
+        // Quilt : pas de marque et liste dans le désordre, on prend la plus haute hors bêta
+        Flavor::Quilt => {
+            let mut all: Vec<String> = list.iter().map(version).filter(|v| !v.is_empty()).collect();
+            all.sort_by_key(|v| semver_key(v));
+            all.iter().rev().find(|v| !v.contains('-')).or(all.last()).cloned()
+        }
+    };
+    pick.filter(|v| !v.is_empty()).with_context(|| format!("{} is not available (yet) for {game}", flavor.name()))
 }
 
-pub async fn apply(client: &reqwest::Client, root: &Path, mut vanilla: VersionJson) -> Result<VersionJson> {
+/// "0.31.0-beta.6" -> (0, 31, 0, 0, 6) ; une version finale passe après ses bêtas.
+fn semver_key(v: &str) -> (u32, u32, u32, u32, u32) {
+    let (main, pre) = v.split_once('-').map_or((v, None), |(m, p)| (m, Some(p)));
+    let n: Vec<u32> = main.split('.').map(|x| x.parse().unwrap_or(0)).collect();
+    let pre_n = pre.and_then(|p| p.rsplit('.').next()).and_then(|x| x.parse().ok()).unwrap_or(0);
+    (n.first().copied().unwrap_or(0), n.get(1).copied().unwrap_or(0), n.get(2).copied().unwrap_or(0), u32::from(pre.is_none()), pre_n)
+}
+
+pub async fn apply(client: &reqwest::Client, root: &Path, mut vanilla: VersionJson, flavor: Flavor) -> Result<VersionJson> {
     let game = vanilla.id.clone();
-    let loader = latest_loader(client, &game).await?;
-    let id = format!("fabric-loader-{loader}-{game}");
+    let loader = latest_loader(client, &game, flavor).await?;
+    let id = format!("{}-{loader}-{game}", flavor.prefix());
     let profile: Profile = fetch_json_cached(
         client,
-        &format!("{META}/versions/loader/{game}/{loader}/profile/json"),
+        &format!("{}/versions/loader/{game}/{loader}/profile/json", flavor.meta()),
         &root.join("versions").join(&id).join(format!("{id}.json")),
         None,
     )
     .await?;
-    crate::report::log(format!("Fabric {loader}"));
+    crate::report::log(format!("{} {loader}", flavor.name()));
 
     // Les librairies Fabric remplacent celles de vanilla qui ont le même nom (ex : ASM).
     let fabric_keys: Vec<String> = profile.libraries.iter().map(|l| key(&l.name)).collect();
@@ -114,4 +154,16 @@ pub async fn apply(client: &reqwest::Client, root: &Path, mut vanilla: VersionJs
         base.game.extend(args.game);
     }
     Ok(vanilla)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quilt_versions_sort_like_semver() {
+        let mut v = vec!["0.24.0", "0.31.0-beta.6", "0.30.2", "0.31.0-beta.10", "0.30.10"];
+        v.sort_by_key(|x| semver_key(x));
+        assert_eq!(v, ["0.24.0", "0.30.2", "0.30.10", "0.31.0-beta.6", "0.31.0-beta.10"]);
+    }
 }

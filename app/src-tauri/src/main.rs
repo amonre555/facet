@@ -98,8 +98,9 @@ async fn play(opts: PlayOptions) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn project_page(slug: String, game: String, kind: Option<launcher::Kind>) -> Result<launcher::ProjectPage, String> {
-    launcher::project_page(&slug, &game, kind.unwrap_or(launcher::Kind::Mod)).await.map_err(err)
+async fn project_page(slug: String, game: String, kind: Option<launcher::Kind>, loader: Option<String>) -> Result<launcher::ProjectPage, String> {
+    let loader = loader.unwrap_or_else(|| "fabric".into());
+    launcher::project_page(&slug, &game, kind.unwrap_or(launcher::Kind::Mod), &loader).await.map_err(err)
 }
 
 #[tauri::command]
@@ -184,18 +185,21 @@ async fn search_mods(
     query: String,
     game: String,
     kind: Option<launcher::Kind>,
+    loader: Option<String>,
     filters: launcher::ModFilters,
     sort: String,
     offset: u32,
 ) -> Result<launcher::SearchResult, String> {
-    launcher::search_mods(&query, &game, kind.unwrap_or(launcher::Kind::Mod), &filters, &sort, offset)
+    let loader = loader.unwrap_or_else(|| "fabric".into());
+    launcher::search_mods(&query, &game, kind.unwrap_or(launcher::Kind::Mod), &loader, &filters, &sort, offset)
         .await
         .map_err(err)
 }
 
 #[tauri::command]
-async fn unavailable_mods(slugs: Vec<String>, game: String) -> Result<Vec<String>, String> {
-    launcher::unavailable_mods(&slugs, &game).await.map_err(err)
+async fn unavailable_mods(slugs: Vec<String>, game: String, loader: Option<String>) -> Result<Vec<String>, String> {
+    let loader = loader.unwrap_or_else(|| "fabric".into());
+    launcher::unavailable_mods(&slugs, &game, &loader).await.map_err(err)
 }
 
 #[tauri::command]

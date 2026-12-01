@@ -264,7 +264,7 @@
           <span class="muted small" id="results-info"></span>
         </div>
         <div class="banner" id="vanilla-banner" hidden>
-          <span><span id="vanilla-text">Mods only work with Fabric.</span> This instance uses Vanilla.</span>
+          <span><span id="vanilla-text">Mods need a mod loader.</span> <span id="vanilla-uses">This instance uses Vanilla.</span></span>
           <button class="btn small btn-light" id="switch-fabric">Switch to Fabric</button>
         </div>
         <div class="mods-body" id="mods-body">
@@ -476,9 +476,12 @@
         <label>Loader
           <select id="edit-loader">
             <option value="fabric">Fabric</option>
+            <option value="quilt">Quilt</option>
+            <option value="neoforge">NeoForge</option>
+            <option value="forge">Forge</option>
             <option value="vanilla">Vanilla</option>
           </select>
-          <small class="muted" id="edit-loader-hint" hidden>Fabric needs 1.14 or newer.</small>
+          <small class="muted" id="edit-loader-hint" hidden></small>
         </label>
       </div>
       <div class="two">

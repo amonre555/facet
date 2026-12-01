@@ -164,7 +164,11 @@ function iconSrc(icon, seed) {
   return V.icon(seed);
 }
 const instIcon = (inst) => iconSrc(inst.icon, inst.id || inst.name);
-const loaderLabel = (l) => (l === "fabric" ? "Fabric" : "Vanilla");
+const LOADERS = { vanilla: "Vanilla", fabric: "Fabric", quilt: "Quilt", forge: "Forge", neoforge: "NeoForge" };
+const loaderLabel = (l) => LOADERS[l] || "Vanilla";
+/** Loaders qui chargent des mods ; Fabric et Quilt partagent les mods Fabric et le pack de performance. */
+const hasMods = (l) => !!l && l !== "vanilla";
+const fabricLike = (l) => l === "fabric" || l === "quilt";
 
 // ---------- Instances ----------
 
@@ -275,7 +279,7 @@ function instanceCard(inst) {
         state.running === inst.id
           ? el("span", { class: "badge" }, "En jeu")
           : el("span", { class: "stat" }, icon("clock"), el("span", { "data-count": inst.playtime_secs || 0, "data-format": "duration" }, formatDuration(inst.playtime_secs))),
-        inst.loader === "fabric" ? el("span", { class: "stat" }, icon("puzzle"), el("span", { "data-count": inst.mods.length }, `${inst.mods.length}`)) : null,
+        hasMods(inst.loader) ? el("span", { class: "stat" }, icon("puzzle"), el("span", { "data-count": inst.mods.length }, `${inst.mods.length}`)) : null,
       ),
     ),
     el(
@@ -340,7 +344,7 @@ function renderInstances() {
   $("picker-meta").textContent = `${inst.version} · ${loaderLabel(inst.loader)} · ${extra}`;
   $("dock-play").title = `Play "${inst.name}"`;
 
-  $("vanilla-banner").hidden = inst.loader === "fabric" || state.kind === "resourcepack";
+  $("vanilla-banner").hidden = bannerHidden(inst);
   fillModsInstance();
   countTo($("installed-count"), inst.mods.length);
 }
@@ -434,22 +438,39 @@ function fillVersionSelect(select, keep) {
   select.value = keep;
 }
 
-/** Fabric n'existe qu'à partir du snapshot 18w43b (1.14) ; la liste de Mojang va du plus récent au plus ancien. */
-function fabricOk(version) {
+/** Page Mods : bannière « il faut un loader » (mods sans loader, shaders hors Fabric / Quilt). */
+function bannerHidden(inst) {
+  if (state.kind === "resourcepack") return true;
+  if (state.kind === "shader") return fabricLike(inst.loader);
+  return hasMods(inst.loader);
+}
+
+/** `version` est-elle au moins aussi récente que `oldest` ? (la liste de Mojang va du plus récent au plus ancien) */
+function atLeast(version, oldest) {
   const list = state.versions?.versions;
   if (!list) return true;
   const i = list.findIndex((v) => v.id === version);
-  const cut = list.findIndex((v) => v.id === "18w43b");
+  const cut = list.findIndex((v) => v.id === oldest);
   return i === -1 || cut === -1 || i <= cut;
 }
+/** Fabric n'existe qu'à partir du snapshot 18w43b (1.14). */
+const fabricOk = (version) => atLeast(version, "18w43b");
+/** Première version prise en charge par chaque loader (Forge et NeoForge : installateurs récents). */
+const LOADER_SINCE = { fabric: "18w43b", quilt: "18w43b", forge: "1.17", neoforge: "1.20.2" };
+const loaderOk = (loader, version) => !LOADER_SINCE[loader] || atLeast(version, LOADER_SINCE[loader]);
 
 /** Dans l'éditeur : versions trop anciennes → Vanilla obligatoire. */
 function syncEditLoader() {
-  const ok = fabricOk($("edit-version").value);
-  $("edit-loader").querySelector('option[value="fabric"]').disabled = !ok;
-  if (!ok) $("edit-loader").value = "vanilla";
-  $("edit-loader-hint").hidden = ok;
-  $("edit-mods-label").hidden = !!state.editing || $("edit-loader").value !== "fabric";
+  const version = $("edit-version").value;
+  const off = [];
+  for (const o of $("edit-loader").options) {
+    o.disabled = !loaderOk(o.value, version);
+    if (o.disabled) off.push(o.textContent);
+  }
+  if ($("edit-loader").selectedOptions[0]?.disabled) $("edit-loader").value = "vanilla";
+  $("edit-loader-hint").textContent = off.length ? `Not available for ${version}: ${off.join(", ")}.` : "";
+  $("edit-loader-hint").hidden = !off.length;
+  $("edit-mods-label").hidden = !!state.editing || !fabricLike($("edit-loader").value);
   checkEditCompat();
 }
 
@@ -459,9 +480,10 @@ async function checkEditCompat() {
   hint.hidden = true;
   const inst = state.editing;
   const version = $("edit-version").value;
-  if (!inst || $("edit-loader").value !== "fabric") return;
+  const loader = $("edit-loader").value;
+  if (!inst || !hasMods(loader)) return;
   const slugs = wantedMods(inst);
-  const missing = await unavailableMods(slugs, version);
+  const missing = await unavailableMods(slugs, version, loader);
   // l'utilisateur a pu changer de version pendant la vérification
   if (state.editing !== inst || $("edit-version").value !== version || !missing.length) return;
   await loadDetails(missing);
@@ -698,7 +720,7 @@ async function migrateOldSettings() {
 async function restorePackOnce() {
   if (settings.packRestored) return;
   for (const inst of state.instances) {
-    if (inst.loader === "fabric" && !inst.mods.length) {
+    if (fabricLike(inst.loader) && !inst.mods.length) {
       try {
         await persist({ ...inst, mods: [...state.perfPack] });
       } catch (e) {
@@ -765,12 +787,12 @@ function showPage(page) {
  * Résultat gardé en mémoire ; hors connexion, on ne signale rien.
  */
 const compatCache = new Map();
-async function unavailableMods(slugs, version) {
-  if (!slugs.length || !fabricOk(version)) return [];
-  const key = `${version}|${[...slugs].sort().join(",")}`;
+async function unavailableMods(slugs, version, loader = cur()?.loader) {
+  if (!slugs.length || !hasMods(loader) || !loaderOk(loader, version)) return [];
+  const key = `${loader}|${version}|${[...slugs].sort().join(",")}`;
   if (!compatCache.has(key)) {
     try {
-      compatCache.set(key, await invoke("unavailable_mods", { slugs, game: version }));
+      compatCache.set(key, await invoke("unavailable_mods", { slugs, game: version, loader }));
     } catch (e) {
       console.warn(e);
       return [];
@@ -795,7 +817,7 @@ async function loadDetails(slugs) {
 async function setInstalled(slug, on, title = slug) {
   const inst = cur();
   const mods = on ? [...new Set([...inst.mods, slug])] : inst.mods.filter((m) => m !== slug);
-  const switching = on && inst.loader !== "fabric";
+  const switching = on && !hasMods(inst.loader);
   await updateCurrent({ mods, loader: switching ? "fabric" : inst.loader });
   toast(switching ? `"${inst.name}" switched to Fabric to use mods` : on ? `${title} added to "${inst.name}"` : `${title} removed`);
 }
@@ -933,6 +955,7 @@ async function search(reset) {
       query: state.query,
       game: version,
       kind: state.kind,
+      loader: cur().loader,
       filters: {
         categories: isMod ? filters().categories : [],
         environment: isMod ? filters().environment : null,
@@ -970,9 +993,10 @@ async function renderMods(fetch = true) {
   countTo($("installed-count"), isMod ? inst.mods.length : fileCount ?? 0);
   fillModsInstance();
   $("mod-search").placeholder = KINDS[state.kind].search;
-  // Fabric : obligatoire pour les mods, et pour Iris (shaders) ; inutile pour les packs de ressources
-  $("vanilla-banner").hidden = inst.loader === "fabric" || state.kind === "resourcepack";
-  $("vanilla-text").textContent = isMod ? "Mods only work with Fabric." : "Shaders need Fabric (Facet adds Iris to run them).";
+  // un loader est obligatoire pour les mods ; Iris (shaders) tourne sur Fabric ou Quilt ; rien pour les packs de ressources
+  $("vanilla-banner").hidden = bannerHidden(inst);
+  $("vanilla-text").textContent = isMod ? "Mods need a mod loader." : "Shaders need Fabric or Quilt (Facet adds Iris to run them).";
+  $("vanilla-uses").textContent = `This instance uses ${loaderLabel(inst.loader)}.`;
   for (const g of document.querySelectorAll(".filter-group.mods-only")) g.hidden = !isMod;
   $("filters").hidden = state.view !== "discover";
   $("mods-body").classList.toggle("no-filters", state.view !== "discover");
@@ -992,7 +1016,7 @@ async function renderMods(fetch = true) {
     : state.hits;
   const hidden = state.hits.length - shown.length;
   $("results-info").textContent = state.total
-    ? `${formatCount(state.total)} ${KINDS[state.kind].many} for ${isMod ? "Fabric " : ""}${inst.version}${hidden ? ` · ${hidden} installed hidden` : ""}`
+    ? `${formatCount(state.total)} ${KINDS[state.kind].many} for ${isMod && hasMods(inst.loader) ? `${loaderLabel(inst.loader)} ` : ""}${inst.version}${hidden ? ` · ${hidden} installed hidden` : ""}`
     : "";
   const empty = activeFilterCount()
     ? el("div", { class: "empty-state" }, "Nothing matches these filters. ", el("button", { class: "link", onclick: clearFilters }, "Clear filters"))
@@ -1397,7 +1421,7 @@ async function play(opts = {}) {
   setPlay("loading");
   setProgress(0);
   log(`— ${inst.name} (${inst.version}, ${loaderLabel(inst.loader)})${opts.label ? ` → ${opts.label}` : ""} —`);
-  if (inst.loader === "fabric") {
+  if (hasMods(inst.loader)) {
     // sans bloquer le lancement : la liste est souvent déjà en mémoire
     unavailableMods(wantedMods(inst), inst.version).then(async (missing) => {
       if (!missing.length) return;
@@ -1411,8 +1435,8 @@ async function play(opts = {}) {
       opts: {
         instance: inst.id,
         version: inst.version,
-        fabric: inst.loader === "fabric" && fabricOk(inst.version),
-        mods: inst.loader === "fabric" && !fabricOk(inst.version) ? [] : wantedMods(inst),
+        loader: loaderOk(inst.loader, inst.version) ? inst.loader : "vanilla",
+        mods: loaderOk(inst.loader, inst.version) && hasMods(inst.loader) ? wantedMods(inst) : [],
         quick_play: opts.quickPlay || null,
         ram_mb: inst.ram_mb || settings.ram,
         offline_name: state.account ? null : settings.pseudo || "Player",
